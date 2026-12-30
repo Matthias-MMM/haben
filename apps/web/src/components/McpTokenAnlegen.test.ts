@@ -131,9 +131,11 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
   test("wer dem Hinweis folgt, entzieht das Lesen ganz, mit jeder Auswahl in der Matrix und jeder Kombination der Haken", () => {
     const einschliessend = ERWEITERTE_RECHTE.filter((recht) => recht.liest);
     expect(einschliessend.map((recht) => recht.scope).sort()).toEqual([
+      "bank:zuordnen",
       "belege:bearbeiten",
       "belege:buchen",
       "belege:dateien",
+      "belege:stornieren",
       "haben:bankabruf",
       "lieferscheine:festschreiben",
       "rechnungen:festschreiben",

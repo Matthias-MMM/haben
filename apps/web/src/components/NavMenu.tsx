@@ -149,6 +149,11 @@ function NavAccountActions({ onSignOut }: { onSignOut: () => void }) {
         <Icon name="code" />
         Quellcode (AGPL)
       </a>
+      {/* Zusatz von JuristaLabs: Quelltext dieser geänderten Fassung */}
+      <a href="https://github.com/Matthias-MMM/haben/tree/jurista/v0.20.0" className="nav-link nav-foot-link">
+        <Icon name="code" />
+        Geänderte Fassung (AGPL)
+      </a>
       <button type="button" className="nav-link nav-foot-link" onClick={onSignOut}>
         <Icon name="logout" />
         Abmelden

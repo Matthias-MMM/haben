@@ -255,6 +255,15 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     zeilenLabel: "Bankumsätze: Importieren",
     hint: "Liefert Bankumsätze in freigegebene Quellen; liest keine Umsätze und bucht nichts.",
   },
+  // Zusatz von JuristaLabs
+  {
+    scope: "bank:zuordnen",
+    label: "Bankumsätze zuordnen",
+    kurz: "Bank-Zuordnung",
+    zeilenLabel: "Bankumsätze: Zuordnen",
+    liest: "bank:lesen",
+    hint: "Ordnet Bankumsätze Belegen und Rechnungen zu und hebt Zuordnungen auf; beides bucht.",
+  },
   {
     scope: "webhooks:verwalten",
     label: "Webhooks verwalten",
@@ -296,6 +305,16 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     liest: "belege:lesen",
     gruppe: "Belege",
     hint: "Liest die Buchungsvorschau und bucht Belege ohne Klick in Haben, mit denselben Prüfungen; gebuchte Belege sind festgeschrieben, Storno bleibt in Haben.",
+  },
+  // Zusatz von JuristaLabs
+  {
+    scope: "belege:stornieren",
+    label: "Belege stornieren",
+    kurz: "Belege stornieren",
+    zeilenLabel: "Belege: Stornieren",
+    liest: "belege:lesen",
+    gruppe: "Belege",
+    hint: "Storniert gebuchte Belege mit Grund, samt den Zahlungen, die daran hängen; die alte Buchung bleibt stehen.",
   },
 ];
 

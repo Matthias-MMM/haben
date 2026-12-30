@@ -29,7 +29,8 @@ export class McpError extends UserError {}
  * (#1918), bereits bezahlte und mit dem Schalter finalizeUnpaid auch unbezahlte; lieferscheine:festschreiben vergibt für
  * Lieferscheine zur Rechnung derselben Quelle Nummer und PDF, ohne Buchung (#3646); belege:buchen bucht Belege ohne Klick mit
  * denselben Prüfungen wie in der Oberfläche (#439). rechnungen:mahnen mahnt überfällige Rechnungen derselben Quelle und
- * bucht nichts (#3562). Storno, Korrektur und ELSTER bleiben ein Klick in Haben.
+ * bucht nichts (#3562). Zusatz von JuristaLabs: belege:stornieren storniert gebuchte Belege, bank:zuordnen ordnet
+ * Bankumsätze Belegen und Rechnungen zu. Storno einer Rechnung, Korrektur und ELSTER bleiben ein Klick in Haben.
  */
 export const TOKEN_SCOPES = [
   "haben:lesen",
@@ -58,6 +59,7 @@ export const TOKEN_SCOPES = [
   "belege:dateien",
   "belege:bearbeiten",
   "belege:buchen",
+  "belege:stornieren",
   "anlagen:lesen",
   "ist-kosten:lesen",
   "artikel:lesen",
@@ -65,6 +67,7 @@ export const TOKEN_SCOPES = [
   "leistungen:lesen",
   "leistungen:schreiben",
   "bank:lesen",
+  "bank:zuordnen",
   "bank:importieren",
   "uebersicht:lesen",
   "webhooks:verwalten",
@@ -105,6 +108,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "belege:bearbeiten": "API: Belege lesen und ungebuchte Belege ändern (Lieferant, Datum, Positionen, Steuer); bucht nichts",
   "belege:buchen":
     "API: Belege lesen, die Buchungsvorschau mit Konten lesen und Belege ohne Klick in Haben buchen, mit denselben Prüfungen; Storno bleibt in Haben",
+  "belege:stornieren": "API: Belege lesen und gebuchte Belege mit Grund stornieren, samt den Zahlungen, die daran hängen",
   "anlagen:lesen": "API: Anlagenverzeichnis lesen: Anlagen mit AfA, Restbuchwert und Beleg",
   "ist-kosten:lesen": "API: Gebuchte Ist-Kosten mit Kostenstellen lesen",
   "artikel:lesen": "API: Katalogartikel lesen",
@@ -112,6 +116,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "leistungen:lesen": "API: Leistungseinträge lesen",
   "leistungen:schreiben": "API: Leistungseinträge lesen, anlegen und löschen (Zeiterfassung)",
   "bank:lesen": "API: Bankumsätze aller Konten, auch privater, mit Gegenpartei, Verwendungszweck und Zuordnungen lesen; ordnet nichts zu und bucht nichts",
+  "bank:zuordnen": "API: Bankumsätze lesen, Belegen und Rechnungen zuordnen und Zuordnungen aufheben; beides bucht",
   "bank:importieren": "API: Bankumsätze in freigegebene Quellen liefern; liest keine Umsätze und bucht nichts",
   "uebersicht:lesen":
     "API: Stand auf einen Blick und offene Posten lesen: Summen, Fristen und einzelne offene Rechnungen und Belege mit Kunde oder Lieferant; keine einzelnen Bankumsätze",
@@ -136,6 +141,8 @@ const IMPLIED: Partial<Record<TokenScope, TokenScope>> = {
   "belege:dateien": "belege:lesen",
   "belege:bearbeiten": "belege:lesen",
   "belege:buchen": "belege:lesen",
+  "belege:stornieren": "belege:lesen",
+  "bank:zuordnen": "bank:lesen",
   "artikel:schreiben": "artikel:lesen",
   "leistungen:schreiben": "leistungen:lesen",
 };

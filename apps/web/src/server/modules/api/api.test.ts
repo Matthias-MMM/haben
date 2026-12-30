@@ -1144,11 +1144,14 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/bankquellen",
         "/bankumsaetze",
         "/bankumsaetze/{id}",
+        "/bankumsaetze/{id}/zuordnen",
         "/belege",
         "/belege/{id}",
         "/belege/{id}/buchen",
         "/belege/{id}/buchungsvorschau",
         "/belege/{id}/datei",
+        "/belege/{id}/stornieren",
+        "/belege/{id}/stornovorschau",
         "/ist-kosten",
         "/kontakte",
         "/kontakte/nummernkreis",
@@ -1181,7 +1184,10 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/webhooks",
         "/webhooks/{id}",
         "/webhooks/{id}/test",
+        "/zuordnungen/{id}/aufheben",
       ]);
+      expect(doc.paths["/belege/{id}/stornieren"]!.post!.security).toEqual([{ token: ["belege:stornieren"] }]);
+      expect(doc.paths["/bankumsaetze/{id}/zuordnen"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/webhooks"]!.post!.security).toEqual([{ token: ["webhooks:verwalten"] }]);
       expect(doc.paths["/tags"]!.get!.security).toEqual([{ token: ["kontakte:lesen"] }]);
       expect(doc.paths["/rechnungen"]!.post!.security).toEqual([{ token: ["rechnungen:entwuerfe"] }]);

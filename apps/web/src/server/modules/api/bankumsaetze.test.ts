@@ -150,7 +150,9 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/bankumsaetze (Postgres, #285
 
   it("liest nur mit bank:lesen, und bank:lesen liefert und liest nichts anderes", async () => {
     const [id] = await umsaetze(["15.09.26", "Beispiel Hosting GmbH", "Rechnung R-1", "-119,00"]);
-    const andere = await token(mcp.TOKEN_SCOPES.filter((scope) => scope !== "bank:lesen" && !(mcp.QUELLEN_RECHTE as readonly string[]).includes(scope)));
+    const andere = await token(
+      mcp.TOKEN_SCOPES.filter((scope) => scope !== "bank:lesen" && scope !== "bank:zuordnen" && !(mcp.QUELLEN_RECHTE as readonly string[]).includes(scope)),
+    );
     expect((await call(andere, "GET", "/bankumsaetze")).status).toBe(403);
     expect((await call(andere, "GET", `/bankumsaetze/${id}`)).status).toBe(403);
     const t = await token();
@@ -300,7 +302,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/bankumsaetze (Postgres, #285
       ],
     });
     const t = await token();
-    const zuordnungen = async (id: string) => (await umsatz(t, id)).allocations;
+    const zuordnungen = async (id: string) => (await umsatz(t, id)).allocations.map(({ id: _, ...zuordnung }) => zuordnung);
     expect(await zuordnungen(hosting!)).toEqual([{ ...ohneBezug, kind: "kategorie", amount: -1_190, category: "software" }]);
     expect(await zuordnungen(privat!)).toEqual([{ ...ohneBezug, kind: "privat", amount: -50_000 }]);
     expect(await zuordnungen(ust!)).toEqual([{ ...ohneBezug, kind: "ustVorauszahlung", amount: -19_000, vatReturnId: voranmeldung!.id }]);

@@ -17,6 +17,7 @@ import { CENTS, isoDate, page, pageQuery, responseSchemas } from "./schemas.ts";
 const cents = inCents(z.number().int());
 
 const allocationSchema = z.object({
+  id: z.uuid().describe("Kennung der Zuordnung, für POST /zuordnungen/{id}/aufheben"),
   kind: z
     .enum(schema.allocationKindEnum.enumValues)
     .describe(
@@ -67,7 +68,7 @@ const bankTransactionQuerySchema = z
   })
   .strict();
 
-function transactionOut({ zuordnungen, herkunft, ...umsatz }: UmsatzMitStand): z.input<typeof bankTransactionSchema> {
+export function transactionOut({ zuordnungen, herkunft, ...umsatz }: UmsatzMitStand): z.input<typeof bankTransactionSchema> {
   return {
     ...umsatz,
     allocations: zuordnungen.map(({ transactionId: _, ...zuordnung }) => zuordnung),

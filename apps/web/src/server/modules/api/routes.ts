@@ -3,10 +3,12 @@ import type { TokenScope } from "../mcp/index.ts";
 import { articleQuerySchema, createArticleHandler, getArticleHandler, listArticlesHandler, updateArticleHandler } from "./articles.ts";
 import { BANK_ROUTES } from "./bankimporte.ts";
 import { BANK_TRANSACTION_ROUTES } from "./bankumsaetze.ts";
+import { BANK_ALLOCATION_ROUTES } from "./bank-zuordnen.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
 import { ASSET_ROUTES } from "./anlagen.ts";
 import { IST_KOSTEN_ROUTE } from "./ist-kosten.ts";
 import { DOCUMENT_EDIT_ROUTES } from "./belege-bearbeiten.ts";
+import { DOCUMENT_CANCELLATION_ROUTES } from "./belege-stornieren.ts";
 import { DOCUMENT_FILE_ROUTES } from "./belege-datei.ts";
 import { UPLOAD_LIMIT, type Handler } from "./http.ts";
 import { createDocumentHandler, getDocumentHandler, listDocumentsHandler } from "./documents.ts";
@@ -334,6 +336,7 @@ export const API_ROUTES: ApiRoute[] = [
   },
   ...DOCUMENT_FILE_ROUTES,
   ...DOCUMENT_EDIT_ROUTES,
+  ...DOCUMENT_CANCELLATION_ROUTES,
   ...ASSET_ROUTES,
   IST_KOSTEN_ROUTE,
   {
@@ -385,6 +388,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...SERVICE_ENTRY_ROUTES,
   ...BANK_ROUTES,
   ...BANK_TRANSACTION_ROUTES,
+  ...BANK_ALLOCATION_ROUTES,
   ...OVERVIEW_ROUTES,
   ...WEBHOOK_ROUTES,
 ];

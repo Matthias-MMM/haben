@@ -51,6 +51,7 @@ const umsaetze = (tx: Tx, bedingungen: SQL[]) =>
 const zuordnungen = (tx: Tx, umsatzIds: string[]) =>
   tx
     .select({
+      id: a.id,
       transactionId: a.transactionId,
       kind: a.kind,
       amount: a.amount,

@@ -24,7 +24,8 @@ const DESCRIPTION = [
   "ohne Klick in Haben, mit denselben Prüfungen und nur in der Version, die das Programm gelesen hat. Ein Token mit",
   "rechnungen:mahnen mahnt überfällige Rechnungen derselben Quelle, ohne zu buchen. Ein Token mit lieferscheine:festschreiben",
   "schreibt Lieferscheine derselben Quelle fest, die zu einer Rechnung gehören.",
-  "Storno, Korrektur und ELSTER bleiben ein Klick in Haben.",
+  "Ein Token mit belege:stornieren storniert gebuchte Belege, eines mit bank:zuordnen ordnet Bankumsätze zu.",
+  "Storno einer Rechnung, Korrektur und ELSTER bleiben ein Klick in Haben.",
   "",
   "Anmeldung mit einem API-Token aus Einstellungen › KI-Assistenten und API als `Authorization: Bearer hb_…`. Jeder",
   "Endpunkt verlangt das in seiner Beschreibung genannte Recht (scope); nennt er mehrere, genügt eines.",
@@ -153,7 +154,7 @@ function buildDocument() {
       {
         name: "Belege",
         description:
-          "Eingangsbelege hochladen und ihren Stand lesen; mit eigenen Rechten ihre Dateien herunterladen, ungebuchte Belege ändern und buchen, Storno bleibt in Haben",
+          "Eingangsbelege hochladen und ihren Stand lesen; mit eigenen Rechten ihre Dateien herunterladen, ungebuchte Belege ändern und buchen und gebuchte stornieren",
       },
       { name: "Anlagen", description: "Anlagenverzeichnis mit AfA, Restbuchwert und Beleg lesen; angelegt und abgeschrieben wird in Haben" },
       { name: "Ist-Kosten", description: "Gebuchte Aufwandszeilen mit Kostenstellen für den Abgleich mit der Projektplanung" },
@@ -161,7 +162,8 @@ function buildDocument() {
       { name: "Leistungen", description: "Zeiteinträge je Kunde, auch aus Zeiterfassungsprogrammen wie Kimai; abgerechnet wird in Haben" },
       {
         name: "Bank",
-        description: "Bankumsätze mit ihren Zuordnungen lesen und nach dem Importvertrag in freigegebene Quellen liefern; zugeordnet und gebucht wird in Haben",
+        description:
+          "Bankumsätze mit ihren Zuordnungen lesen und nach dem Importvertrag in freigegebene Quellen liefern; mit eigenem Recht Belegen und Rechnungen zuordnen",
       },
       { name: "Übersicht", description: "Stand auf einen Blick und offene Posten lesen, für die Anzeige in eigenen Programmen" },
       {
