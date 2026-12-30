@@ -1158,6 +1158,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/kontakte/nummernkreis",
         "/kontakte/{id}",
         "/kontakte/{id}/mandate",
+        "/kontoauszuege",
         "/leistungen",
         "/leistungen/{id}",
         "/lieferscheine",
@@ -1189,6 +1190,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       ]);
       expect(doc.paths["/belege/{id}/stornieren"]!.post!.security).toEqual([{ token: ["belege:stornieren"] }]);
       expect(doc.paths["/bankumsaetze/{id}/zuordnen"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
+      expect(doc.paths["/kontoauszuege"]!.post!.security).toEqual([{ token: ["bank:auszug"] }]);
       expect(doc.paths["/webhooks"]!.post!.security).toEqual([{ token: ["webhooks:verwalten"] }]);
       expect(doc.paths["/tags"]!.get!.security).toEqual([{ token: ["kontakte:lesen"] }]);
       expect(doc.paths["/rechnungen"]!.post!.security).toEqual([{ token: ["rechnungen:entwuerfe"] }]);

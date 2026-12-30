@@ -24,7 +24,7 @@ const DESCRIPTION = [
   "ohne Klick in Haben, mit denselben Prüfungen und nur in der Version, die das Programm gelesen hat. Ein Token mit",
   "rechnungen:mahnen mahnt überfällige Rechnungen derselben Quelle, ohne zu buchen. Ein Token mit lieferscheine:festschreiben",
   "schreibt Lieferscheine derselben Quelle fest, die zu einer Rechnung gehören.",
-  "Ein Token mit belege:stornieren storniert gebuchte Belege, eines mit bank:zuordnen ordnet Bankumsätze zu.",
+  "Ein Token mit belege:stornieren storniert gebuchte Belege, eines mit bank:zuordnen ordnet Bankumsätze zu, eines mit bank:auszug liest Kontoauszüge ein.",
   "Storno einer Rechnung, Korrektur und ELSTER bleiben ein Klick in Haben.",
   "",
   "Anmeldung mit einem API-Token aus Einstellungen › KI-Assistenten und API als `Authorization: Bearer hb_…`. Jeder",
@@ -163,7 +163,7 @@ function buildDocument() {
       {
         name: "Bank",
         description:
-          "Bankumsätze mit ihren Zuordnungen lesen und nach dem Importvertrag in freigegebene Quellen liefern; mit eigenem Recht Belegen und Rechnungen zuordnen",
+          "Bankumsätze mit ihren Zuordnungen lesen und nach dem Importvertrag in freigegebene Quellen liefern; mit eigenen Rechten Kontoauszüge einlesen und Umsätze Belegen und Rechnungen zuordnen",
       },
       { name: "Übersicht", description: "Stand auf einen Blick und offene Posten lesen, für die Anzeige in eigenen Programmen" },
       {

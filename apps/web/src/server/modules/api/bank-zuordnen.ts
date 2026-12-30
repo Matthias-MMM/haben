@@ -13,10 +13,21 @@ import { CENTS, requestSchemas } from "./schemas.ts";
  * Zuordnungen aufheben, mit dem eigenen Recht bank:zuordnen. Gebucht wird mit allocate und reverseAllocation wie im
  * Bankabgleich. Der offene Betrag, den ein Mensch vor sich hatte, ist Pflicht: Nach der ersten Zuordnung stimmt er nicht
  * mehr, eine Wiederholung bucht also nicht doppelt.
+ *
+ * Haben kennt nur das Token, und eine Zuordnung hat keine Notiz. Die Person, die entschieden hat, ist deshalb ebenfalls
+ * Pflicht und steht danach neben dem Token als Akteur im Audit-Log.
  */
 
 const cents = inCents(z.number().int());
 const UMSATZ_FEHLT = "Bankumsatz nicht gefunden.";
+
+const person = z
+  .string({ error: "Die Person fehlt." })
+  .trim()
+  .min(1, "Die Person fehlt.")
+  .max(200)
+  .regex(/^\P{Cc}+$/u, "Die Person enthält Steuerzeichen.")
+  .describe("Wer im aufrufenden Programm entschieden hat, z. B. „Erika Muster (user_7)“; steht danach mit dem Token im Audit-Log");
 
 export const bankAllocationSchema = z
   .object({
@@ -24,6 +35,7 @@ export const bankAllocationSchema = z
     invoiceId: z.uuid().optional().describe("Festgeschriebene Rechnung, die der Umsatz bezahlt"),
     amount: cents.describe(`Zuzuordnender Betrag mit dem Vorzeichen des Umsatzes. ${CENTS}`),
     open: cents.describe("open des Umsatzes, wie er dem Menschen gezeigt wurde. Weicht er vom heutigen ab, kommt 409 und nichts wird gebucht"),
+    person,
   })
   .strict()
   .refine((d) => (d.documentId === undefined) !== (d.invoiceId === undefined), {
@@ -31,6 +43,11 @@ export const bankAllocationSchema = z
     path: ["documentId"],
   })
   .register(requestSchemas, { id: "BankAllocationCreate" });
+
+const bankAllocationReversalSchema = z.object({ person }).strict().register(requestSchemas, { id: "BankAllocationReversal" });
+
+/** Akteur im Audit-Log: das Token wie bei jedem Aufruf, dahinter die Person */
+const akteur = (request: ApiRequest, wer: string) => `${request.actor}, für ${wer}`;
 
 async function umsatzNachher(id: string): Promise<ApiResult> {
   const umsatz = await umsatzMitStand(id);
@@ -49,17 +66,19 @@ async function allocateHandler(request: ApiRequest): Promise<ApiResult> {
   }
   const ziel = documentId ? { kind: "document" as const, documentId } : { kind: "invoice" as const, invoiceId: invoiceId! };
   // Vergleicht offen unter der Sperre noch einmal, falls zwei Anfragen gleichzeitig kommen
-  await allocate(request.actor, { ...ziel, transactionId, amount, offen: open });
+  await allocate(akteur(request, parsed.data.person), { ...ziel, transactionId, amount, offen: open });
   return umsatzNachher(transactionId);
 }
 
 async function reverseAllocationHandler(request: ApiRequest): Promise<ApiResult> {
+  const parsed = validate(bankAllocationReversalSchema, request.body);
+  if ("failure" in parsed) return parsed.failure;
   const id = request.params.id!;
   const a = schema.allocations;
   const [zuordnung] = await db.select({ transactionId: a.transactionId }).from(a).where(eq(a.id, id));
   // Vor dem Buchen: Fehlt der Umsatz, etwa bei einem ausgeschlossenen Konto, hieße es sonst 404, obwohl gebucht ist
   if (!zuordnung || !(await umsatzMitStand(zuordnung.transactionId))) return notFound("Zuordnung nicht gefunden.");
-  await reverseAllocation(request.actor, id, request.today);
+  await reverseAllocation(akteur(request, parsed.data.person), id, request.today);
   return umsatzNachher(zuordnung.transactionId);
 }
 
@@ -90,6 +109,7 @@ export const BANK_ALLOCATION_ROUTES: ApiRoute[] = [
     description:
       "Hebt eine Zuordnung mit einer Gegenbuchung am heutigen Tag auf; Teile einer Aufteilung und mit ihr ausgebuchte Reste immer zusammen. " +
       "Die Kennung steht in allocations des Umsatzes, die der Zahlungen eines Belegs nennt auch GET /belege/{id}/stornovorschau.",
+    requestBody: "BankAllocationReversal",
     responses: { 200: { schema: "BankTransaction", description: "Der Umsatz nach dem Aufheben" } },
     errors: { 422: "Schon aufgehoben, oder die Zahlung liegt in einem abgeschlossenen Jahr; nichts gebucht" },
     handler: reverseAllocationHandler,

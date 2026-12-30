@@ -265,6 +265,13 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     hint: "Ordnet Bankumsätze Belegen und Rechnungen zu und hebt Zuordnungen auf; beides bucht.",
   },
   {
+    scope: "bank:auszug",
+    label: "Kontoauszüge einlesen",
+    kurz: "Kontoauszüge",
+    zeilenLabel: "Bankumsätze: Auszug einlesen",
+    hint: "Liest Kontoauszüge als Datei ein und legt ein unbekanntes Konto als Konto der Firma an; ordnet nichts zu und bucht nichts.",
+  },
+  {
     scope: "webhooks:verwalten",
     label: "Webhooks verwalten",
     kurz: "Webhooks",

@@ -18,3 +18,12 @@ Dies ist nicht das Original. JuristaLabs hat Haben am 30.12.2026 geändert und h
 Gebucht wird dabei mit den Funktionen und Prüfungen des Originals.
 
 Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Projekt Haben.
+
+
+
+## Ergänzung vom 30.12.2026 (Image 0.20.0-jurista.2)
+
+- `POST /kontoauszuege` liest einen Kontoauszug als Datei ein, mit dem neuen Recht `bank:auszug`. Zugeordnet und gebucht wird nichts.
+- `GET /kontoauszuege` nennt je Konto den ersten und letzten Tag und die Tage ohne Auszug, mit dem Recht `bank:lesen`.
+- `POST /bankumsaetze/{id}/zuordnen` und `POST /zuordnungen/{id}/aufheben` verlangen `person`. Sie steht danach neben dem Token als Akteur im Audit-Log.
+- Neue Dateien: `apps/web/src/server/modules/api/kontoauszuege.ts` und `kontoauszuege.test.ts`.

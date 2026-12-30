@@ -11,6 +11,9 @@ vi.mock("../belege/extraction.ts", async (importOriginal) => ({
 
 const FEHLT = "00000000-0000-4000-8000-000000000000";
 const ZIEL = "00000000-0000-4000-8000-000000000001";
+/** Zwei erfundene Personen, wie ein Programm sie nennt */
+const PERSON = "Erika Muster (user_7)";
+const ANDERE = "Max Beispiel (user_8)";
 
 /** Zusatz von JuristaLabs: Bankumsätze mit dem Recht bank:zuordnen Belegen zuordnen und wieder lösen. Erfundene Daten. */
 describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Postgres)", () => {
@@ -100,15 +103,33 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
     return zahl!.n as number;
   }
 
+  /** Einträge zu dieser Kennung unter dem Namen der Person, gesucht in jeder Tabelle mit einem Akteur */
+  async function protokolliert(kennung: string, person: string) {
+    const tabellen = await sql`select c.table_name as tabelle from information_schema.columns c
+      join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+      where c.table_schema = current_schema() and c.column_name = 'actor' and t.table_type = 'BASE TABLE'`;
+    const zahlen = await Promise.all(
+      tabellen.map(async ({ tabelle }) => {
+        const [row] = await sql`select count(*)::int as n from ${sql(tabelle as string)} z
+          where z.actor like ${`api:%, für ${person}`} and to_jsonb(z)::text like ${`%${kennung}%`}`;
+        return row!.n as number;
+      }),
+    );
+    return zahlen.reduce((summe, n) => summe + n, 0);
+  }
+
   it("bucht die Zahlung eines Belegs nur einmal, und sein Storno gibt den Umsatz wieder frei", async () => {
     const belegId = await beleg();
     const umsatzId = await umsatz("-119,00");
     const rufen = await aufrufer(["bank:zuordnen", "belege:stornieren"]);
-    const auftrag = { documentId: belegId, amount: -11_900, open: -11_900 };
+    const auftrag = { documentId: belegId, amount: -11_900, open: -11_900, person: PERSON };
 
     const erste = await rufen("POST", `/bankumsaetze/${umsatzId}/zuordnen`, auftrag);
     expect(erste.status, JSON.stringify(erste.json)).toBe(200);
     expect(erste.json).toMatchObject({ id: umsatzId, open: 0, allocations: [{ kind: "document", amount: -11_900, documentId: belegId }] });
+    const [zuordnung] = erste.json.allocations as { id: string }[];
+    expect(await protokolliert(zuordnung!.id, PERSON)).toBeGreaterThan(0);
+    expect(await protokolliert(zuordnung!.id, ANDERE)).toBe(0);
     expect((await rufen("POST", `/bankumsaetze/${umsatzId}/zuordnen`, auftrag)).status).toBe(409);
     expect(await zeilen()).toBe(1);
 
@@ -128,21 +149,25 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
     const rufen = await aufrufer(["bank:zuordnen"]);
     const pfad = `/bankumsaetze/${umsatzId}/zuordnen`;
 
-    expect((await rufen("POST", pfad, { documentId: belegId, amount: -15_000, open: -15_000 })).status).toBe(422);
+    expect((await rufen("POST", pfad, { documentId: belegId, amount: -15_000, open: -15_000, person: PERSON })).status).toBe(422);
     expect(await zeilen()).toBe(0);
-    const teil = await rufen("POST", pfad, { documentId: belegId, amount: -11_900, open: -15_000 });
+    const teil = await rufen("POST", pfad, { documentId: belegId, amount: -11_900, open: -15_000, person: PERSON });
     expect(teil.status, JSON.stringify(teil.json)).toBe(200);
     expect(teil.json).toMatchObject({ open: -3_100 });
 
     const [id] = await zahlungen(rufen, belegId);
     // Umsatz und Stornovorschau nennen dieselbe Kennung
     expect(teil.json).toMatchObject({ allocations: [{ id, documentId: belegId }] });
-    const aufgehoben = await rufen("POST", `/zuordnungen/${id}/aufheben`);
+    expect((await rufen("POST", `/zuordnungen/${id}/aufheben`, {})).status).toBe(400);
+    expect(await zeilen()).toBe(1);
+    const aufgehoben = await rufen("POST", `/zuordnungen/${id}/aufheben`, { person: ANDERE });
     expect(aufgehoben.status, JSON.stringify(aufgehoben.json)).toBe(200);
     expect(aufgehoben.json).toMatchObject({ id: umsatzId, open: -15_000, allocations: [] });
-    expect((await rufen("POST", `/zuordnungen/${id}/aufheben`)).status).toBe(422);
+    expect((await rufen("POST", `/zuordnungen/${id}/aufheben`, { person: ANDERE })).status).toBe(422);
     // Die alte Zeile und ihre Gegenzeile bleiben stehen
     expect(await zeilen()).toBe(2);
+    const [gegenzeile] = await sql`select id from allocations where reverses_id = ${id!}`;
+    expect(await protokolliert(gegenzeile!.id as string, ANDERE)).toBeGreaterThan(0);
     expect(await zahlungen(rufen, belegId)).toEqual([]);
   });
 
@@ -158,10 +183,13 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
   });
 
   it.each([
-    { fall: "ohne Ziel", body: { amount: -4760, open: -4760 } },
-    { fall: "mit zwei Zielen", body: { documentId: ZIEL, invoiceId: ZIEL, amount: -4760, open: -4760 } },
-    { fall: "ohne den gezeigten offenen Betrag", body: { documentId: ZIEL, amount: -4760 } },
-    { fall: "mit einem Betrag in Euro statt Cent", body: { documentId: ZIEL, amount: -47.6, open: -4760 } },
+    { fall: "ohne Ziel", body: { amount: -4760, open: -4760, person: PERSON } },
+    { fall: "mit zwei Zielen", body: { documentId: ZIEL, invoiceId: ZIEL, amount: -4760, open: -4760, person: PERSON } },
+    { fall: "ohne den gezeigten offenen Betrag", body: { documentId: ZIEL, amount: -4760, person: PERSON } },
+    { fall: "mit einem Betrag in Euro statt Cent", body: { documentId: ZIEL, amount: -47.6, open: -4760, person: PERSON } },
+    { fall: "ohne Person", body: { documentId: ZIEL, amount: -4760, open: -4760 } },
+    { fall: "mit leerer Person", body: { documentId: ZIEL, amount: -4760, open: -4760, person: "  " } },
+    { fall: "mit einem Zeilenumbruch in der Person", body: { documentId: ZIEL, amount: -4760, open: -4760, person: "Erika\nMax" } },
   ])("400 $fall", async ({ body }) => {
     const rufen = await aufrufer(["bank:zuordnen"]);
     expect((await rufen("POST", zuordnen, body)).status).toBe(400);
@@ -169,7 +197,7 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
 
   it("404 bei einem unbekannten Umsatz und einer unbekannten Zuordnung", async () => {
     const rufen = await aufrufer(["bank:zuordnen"]);
-    expect((await rufen("POST", zuordnen, { invoiceId: ZIEL, amount: 100, open: 100 })).status).toBe(404);
-    expect((await rufen("POST", aufheben)).status).toBe(404);
+    expect((await rufen("POST", zuordnen, { invoiceId: ZIEL, amount: 100, open: 100, person: PERSON })).status).toBe(404);
+    expect((await rufen("POST", aufheben, { person: PERSON })).status).toBe(404);
   });
 });

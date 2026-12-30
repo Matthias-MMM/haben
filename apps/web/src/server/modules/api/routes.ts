@@ -4,6 +4,7 @@ import { articleQuerySchema, createArticleHandler, getArticleHandler, listArticl
 import { BANK_ROUTES } from "./bankimporte.ts";
 import { BANK_TRANSACTION_ROUTES } from "./bankumsaetze.ts";
 import { BANK_ALLOCATION_ROUTES } from "./bank-zuordnen.ts";
+import { BANK_STATEMENT_ROUTES } from "./kontoauszuege.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
 import { ASSET_ROUTES } from "./anlagen.ts";
 import { IST_KOSTEN_ROUTE } from "./ist-kosten.ts";
@@ -389,6 +390,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...BANK_ROUTES,
   ...BANK_TRANSACTION_ROUTES,
   ...BANK_ALLOCATION_ROUTES,
+  ...BANK_STATEMENT_ROUTES,
   ...OVERVIEW_ROUTES,
   ...WEBHOOK_ROUTES,
 ];
