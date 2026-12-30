@@ -24,7 +24,7 @@ const DESCRIPTION = [
   "ohne Klick in Haben, mit denselben Prüfungen und nur in der Version, die das Programm gelesen hat. Ein Token mit",
   "rechnungen:mahnen mahnt überfällige Rechnungen derselben Quelle, ohne zu buchen. Ein Token mit lieferscheine:festschreiben",
   "schreibt Lieferscheine derselben Quelle fest, die zu einer Rechnung gehören.",
-  "Ein Token mit belege:stornieren storniert gebuchte Belege, eines mit bank:zuordnen ordnet Bankumsätze zu, eines mit bank:auszug liest Kontoauszüge ein.",
+  "Ein Token mit belege:stornieren storniert gebuchte Belege, eines mit bank:zuordnen ordnet Bankumsätze zu, eines mit bank:auszug liest Kontoauszüge ein, eines mit umsatzsteuer:vermerken hält fest, dass eine Voranmeldung in Mein ELSTER abgegeben ist.",
   "Storno einer Rechnung, Korrektur und ELSTER bleiben ein Klick in Haben.",
   "",
   "Anmeldung mit einem API-Token aus Einstellungen › KI-Assistenten und API als `Authorization: Bearer hb_…`. Jeder",

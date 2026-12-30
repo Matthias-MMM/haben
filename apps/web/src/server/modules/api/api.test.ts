@@ -1144,6 +1144,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/bankquellen",
         "/bankumsaetze",
         "/bankumsaetze/{id}",
+        "/bankumsaetze/{id}/ohne-beleg",
         "/bankumsaetze/{id}/zuordnen",
         "/belege",
         "/belege/{id}",
@@ -1183,6 +1184,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/rechnungen/{id}/pdf",
         "/tags",
         "/uebersicht",
+        "/voranmeldungen",
+        "/voranmeldungen/abgabe",
         "/webhooks",
         "/webhooks/{id}",
         "/webhooks/{id}/test",
@@ -1190,7 +1193,9 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       ]);
       expect(doc.paths["/belege/{id}/stornieren"]!.post!.security).toEqual([{ token: ["belege:stornieren"] }]);
       expect(doc.paths["/bankumsaetze/{id}/zuordnen"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
+      expect(doc.paths["/bankumsaetze/{id}/ohne-beleg"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/kontoauszuege"]!.post!.security).toEqual([{ token: ["bank:auszug"] }]);
+      expect(doc.paths["/voranmeldungen/abgabe"]!.post!.security).toEqual([{ token: ["umsatzsteuer:vermerken"] }]);
       expect(doc.paths["/webhooks"]!.post!.security).toEqual([{ token: ["webhooks:verwalten"] }]);
       expect(doc.paths["/tags"]!.get!.security).toEqual([{ token: ["kontakte:lesen"] }]);
       expect(doc.paths["/rechnungen"]!.post!.security).toEqual([{ token: ["rechnungen:entwuerfe"] }]);

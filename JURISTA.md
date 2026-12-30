@@ -27,3 +27,16 @@ Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Proj
 - `GET /kontoauszuege` nennt je Konto den ersten und letzten Tag und die Tage ohne Auszug, mit dem Recht `bank:lesen`.
 - `POST /bankumsaetze/{id}/zuordnen` und `POST /zuordnungen/{id}/aufheben` verlangen `person`. Sie steht danach neben dem Token als Akteur im Audit-Log.
 - Neue Dateien: `apps/web/src/server/modules/api/kontoauszuege.ts` und `kontoauszuege.test.ts`.
+
+## Ergänzung vom 30.12.2026 (Image 0.20.0-jurista.3)
+
+- `POST /bankumsaetze/{id}/ohne-beleg` bucht den ganzen offenen Betrag ohne Beleg, mit dem Recht `bank:zuordnen`: Bankgebühren, Umbuchung, privat, Umsatzsteuer und Sondervorauszahlung.
+
+
+
+## Voranmeldungen (Image 0.20.0-jurista.3, 30.12.2026)
+
+- `GET /voranmeldungen` nennt abgelaufene Zeiträume ohne Abgabe mit ihren Werten für Mein ELSTER.
+- `POST /voranmeldungen/abgabe` vermerkt die Abgabe in Mein ELSTER, das Übermittlungsprotokoll ist die Datei eines Belegs. Das Transferticket muss in ihrem Text stehen. Gesendet wird nichts.
+- Beide verlangen das neue Recht `umsatzsteuer:vermerken`.
+- Neue Dateien: `voranmeldungen.ts`, `voranmeldungen.test.ts` und `person.ts` unter `apps/web/src/server/modules/api/`, dazu `apps/web/src/server/modules/belege/pdf-enthaelt-text.ts`.

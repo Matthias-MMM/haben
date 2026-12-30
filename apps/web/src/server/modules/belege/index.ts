@@ -180,3 +180,5 @@ export { belegBezahltMelden } from "./webhook-bezahlt.ts";
 export { belegMitVersionAendern } from "./beleg-aendern.ts";
 export { belegBuchungsvorschau, belegMitVersionBuchen } from "./beleg-freigabe.ts";
 export { belegVersion, type FreigabeAblehnung } from "./beleg-version.ts";
+// Zusatz von JuristaLabs
+export { pdfEnthaeltText } from "./pdf-enthaelt-text.ts";

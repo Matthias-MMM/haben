@@ -13,6 +13,7 @@ export { computeVatFigures, preflight, type PreflightIssue, type RevenueSource, 
 export {
   abgegebeneZeitraeume,
   aeltesterOffenerZeitraum,
+  offeneZeitraeume,
   ersterBuchungsmonat,
   ersterVoranmeldungszeitraum,
   voranmeldungenAb,

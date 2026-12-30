@@ -33,6 +33,7 @@ import { quoteQuerySchema } from "./quotes-schemas.ts";
 import { QUOTE_INVOICE_ROUTES } from "./quote-invoice.ts";
 import { RECURRING_INVOICE_ROUTES } from "./recurring-invoices.ts";
 import { OVERVIEW_ROUTES } from "./uebersicht.ts";
+import { VAT_RETURN_ROUTES } from "./voranmeldungen.ts";
 import { DOCUMENT_MEDIA_TYPES, documentQuerySchema } from "./belege-schemas.ts";
 import { contactQuerySchema } from "./contacts-schemas.ts";
 import { invoiceQuerySchema } from "./schemas.ts";
@@ -392,5 +393,6 @@ export const API_ROUTES: ApiRoute[] = [
   ...BANK_ALLOCATION_ROUTES,
   ...BANK_STATEMENT_ROUTES,
   ...OVERVIEW_ROUTES,
+  ...VAT_RETURN_ROUTES,
   ...WEBHOOK_ROUTES,
 ];

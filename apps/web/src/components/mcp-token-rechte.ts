@@ -262,7 +262,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     kurz: "Bank-Zuordnung",
     zeilenLabel: "Bankumsätze: Zuordnen",
     liest: "bank:lesen",
-    hint: "Ordnet Bankumsätze Belegen und Rechnungen zu und hebt Zuordnungen auf; beides bucht.",
+    hint: "Ordnet Bankumsätze Belegen und Rechnungen zu, bucht sie ohne Beleg und hebt beides auf.",
   },
   {
     scope: "bank:auszug",
@@ -270,6 +270,13 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     kurz: "Kontoauszüge",
     zeilenLabel: "Bankumsätze: Auszug einlesen",
     hint: "Liest Kontoauszüge als Datei ein und legt ein unbekanntes Konto als Konto der Firma an; ordnet nichts zu und bucht nichts.",
+  },
+  {
+    scope: "umsatzsteuer:vermerken",
+    label: "Abgabe von Voranmeldungen vermerken",
+    kurz: "Voranmeldungen",
+    zeilenLabel: "Umsatzsteuer: Abgabe vermerken",
+    hint: "Liest die Werte offener Voranmeldungen und vermerkt, dass eine in Mein ELSTER abgegeben ist; das schreibt sie fest. Sendet nichts.",
   },
   {
     scope: "webhooks:verwalten",

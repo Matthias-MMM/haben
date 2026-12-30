@@ -103,6 +103,11 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
     return zahl!.n as number;
   }
 
+  async function buchungen() {
+    const [zahl] = await sql`select count(*)::int as n from journal_entries`;
+    return zahl!.n as number;
+  }
+
   /** Einträge zu dieser Kennung unter dem Namen der Person, gesucht in jeder Tabelle mit einem Akteur */
   async function protokolliert(kennung: string, person: string) {
     const tabellen = await sql`select c.table_name as tabelle from information_schema.columns c
@@ -171,14 +176,49 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
     expect(await zahlungen(rufen, belegId)).toEqual([]);
   });
 
+  it.each([
+    { kind: "gebuehren", betrag: "-5,90", cent: -590 },
+    { kind: "geldtransit", betrag: "-500,00", cent: -50_000 },
+    { kind: "geldtransit", betrag: "500,00", cent: 50_000 },
+    { kind: "privat", betrag: "-20,00", cent: -2_000 },
+    { kind: "ustVorauszahlung", betrag: "-285,00", cent: -28_500 },
+    { kind: "ustVorauszahlung", betrag: "285,00", cent: 28_500 },
+    { kind: "sondervorauszahlung", betrag: "-100,00", cent: -10_000 },
+  ])("bucht $kind über $betrag ohne Beleg genau einmal und hebt es wieder auf", async ({ kind, betrag, cent }) => {
+    const umsatzId = await umsatz(betrag);
+    const rufen = await aufrufer(["bank:zuordnen"]);
+    const pfad = `/bankumsaetze/${umsatzId}/ohne-beleg`;
+    const auftrag = { kind, open: cent, person: PERSON };
+    const vorher = await buchungen();
+
+    expect((await rufen("POST", pfad, { ...auftrag, open: cent + 1 })).status).toBe(409);
+    expect(await zeilen()).toBe(0);
+    const erste = await rufen("POST", pfad, auftrag);
+    expect(erste.status, JSON.stringify(erste.json)).toBe(200);
+    expect(erste.json).toMatchObject({ id: umsatzId, open: 0, allocations: [{ kind, amount: cent }] });
+    const gebucht = await buchungen();
+    expect(gebucht).toBeGreaterThan(vorher);
+    const [zuordnung] = erste.json.allocations as { id: string }[];
+    expect(await protokolliert(zuordnung!.id, PERSON)).toBeGreaterThan(0);
+    expect((await rufen("POST", pfad, auftrag)).status).toBe(409);
+    expect(await buchungen()).toBe(gebucht);
+
+    const aufgehoben = await rufen("POST", `/zuordnungen/${zuordnung!.id}/aufheben`, { person: ANDERE });
+    expect(aufgehoben.status, JSON.stringify(aufgehoben.json)).toBe(200);
+    expect(aufgehoben.json).toMatchObject({ id: umsatzId, open: cent, allocations: [] });
+    expect(await buchungen()).toBeGreaterThan(gebucht);
+  });
+
   const zuordnen = `/bankumsaetze/${FEHLT}/zuordnen`;
   const aufheben = `/zuordnungen/${FEHLT}/aufheben`;
+  const ohneBeleg = `/bankumsaetze/${FEHLT}/ohne-beleg`;
 
   it("verlangt das eigene Recht, Lesen und Liefern genügen nicht", async () => {
     for (const scope of ["bank:lesen", "bank:importieren", "belege:stornieren"] as const) {
       const rufen = await aufrufer([scope]);
       expect((await rufen("POST", zuordnen, { documentId: ZIEL, amount: -4760, open: -4760 })).status, scope).toBe(403);
       expect((await rufen("POST", aufheben)).status, scope).toBe(403);
+      expect((await rufen("POST", ohneBeleg, { kind: "privat", open: -4760, person: PERSON })).status, scope).toBe(403);
     }
   });
 
@@ -195,9 +235,21 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
     expect((await rufen("POST", zuordnen, body)).status).toBe(400);
   });
 
+  it.each([
+    { fall: "mit einer Art, die mehr Angaben braucht", body: { kind: "lohn", open: -590, person: PERSON } },
+    { fall: "ohne Art", body: { open: -590, person: PERSON } },
+    { fall: "ohne den gezeigten offenen Betrag", body: { kind: "gebuehren", person: PERSON } },
+    { fall: "mit einem Teilbetrag", body: { kind: "gebuehren", amount: -90, open: -590, person: PERSON } },
+    { fall: "ohne Person", body: { kind: "gebuehren", open: -590 } },
+  ])("400 ohne Beleg, $fall", async ({ body }) => {
+    const rufen = await aufrufer(["bank:zuordnen"]);
+    expect((await rufen("POST", ohneBeleg, body)).status).toBe(400);
+  });
+
   it("404 bei einem unbekannten Umsatz und einer unbekannten Zuordnung", async () => {
     const rufen = await aufrufer(["bank:zuordnen"]);
     expect((await rufen("POST", zuordnen, { invoiceId: ZIEL, amount: 100, open: 100, person: PERSON })).status).toBe(404);
     expect((await rufen("POST", aufheben, { person: PERSON })).status).toBe(404);
+    expect((await rufen("POST", ohneBeleg, { kind: "gebuehren", open: -590, person: PERSON })).status).toBe(404);
   });
 });
