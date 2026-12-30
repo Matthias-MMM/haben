@@ -302,7 +302,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/bankumsaetze (Postgres, #285
       ],
     });
     const t = await token();
-    const zuordnungen = async (id: string) => (await umsatz(t, id)).allocations.map(({ id: _, ...zuordnung }) => zuordnung);
+    const zuordnungen = async (id: string) =>
+      (await umsatz(t, id)).allocations.map(({ id: _, tax: _tax, taxYear: _taxYear, taxItem: _taxItem, ...zuordnung }) => zuordnung);
     expect(await zuordnungen(hosting!)).toEqual([{ ...ohneBezug, kind: "kategorie", amount: -1_190, category: "software" }]);
     expect(await zuordnungen(privat!)).toEqual([{ ...ohneBezug, kind: "privat", amount: -50_000 }]);
     expect(await zuordnungen(ust!)).toEqual([{ ...ohneBezug, kind: "ustVorauszahlung", amount: -19_000, vatReturnId: voranmeldung!.id }]);

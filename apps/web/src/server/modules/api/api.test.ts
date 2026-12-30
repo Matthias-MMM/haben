@@ -1145,6 +1145,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/bankumsaetze",
         "/bankumsaetze/{id}",
         "/bankumsaetze/{id}/ohne-beleg",
+        "/bankumsaetze/{id}/steuerzahlung",
         "/bankumsaetze/{id}/zuordnen",
         "/belege",
         "/belege/{id}",
@@ -1186,16 +1187,27 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/uebersicht",
         "/voranmeldungen",
         "/voranmeldungen/abgabe",
+        "/voranmeldungen/dauerfrist",
         "/webhooks",
         "/webhooks/{id}",
         "/webhooks/{id}/test",
+        "/wirtschaftsjahre",
+        "/wirtschaftsjahre/abschliessen",
+        "/wirtschaftsjahre/afa",
+        "/wirtschaftsjahre/ruecklage",
+        "/wirtschaftsjahre/steuerangaben",
+        "/wirtschaftsjahre/steuerforderung",
+        "/wirtschaftsjahre/steuerrueckstellung",
+        "/wirtschaftsjahre/steuerrueckstellung/stornieren",
         "/zuordnungen/{id}/aufheben",
       ]);
       expect(doc.paths["/belege/{id}/stornieren"]!.post!.security).toEqual([{ token: ["belege:stornieren"] }]);
       expect(doc.paths["/bankumsaetze/{id}/zuordnen"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/bankumsaetze/{id}/ohne-beleg"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
+      expect(doc.paths["/bankumsaetze/{id}/steuerzahlung"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/kontoauszuege"]!.post!.security).toEqual([{ token: ["bank:auszug"] }]);
       expect(doc.paths["/voranmeldungen/abgabe"]!.post!.security).toEqual([{ token: ["umsatzsteuer:vermerken"] }]);
+      expect(doc.paths["/wirtschaftsjahre/abschliessen"]!.post!.security).toEqual([{ token: ["jahr:abschliessen"] }]);
       expect(doc.paths["/webhooks"]!.post!.security).toEqual([{ token: ["webhooks:verwalten"] }]);
       expect(doc.paths["/tags"]!.get!.security).toEqual([{ token: ["kontakte:lesen"] }]);
       expect(doc.paths["/rechnungen"]!.post!.security).toEqual([{ token: ["rechnungen:entwuerfe"] }]);

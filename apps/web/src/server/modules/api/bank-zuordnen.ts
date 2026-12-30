@@ -1,8 +1,8 @@
-import { inCents } from "@haben/core";
+import { inCents, STEUER_POSTEN_KEYS } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "../../db/index.ts";
-import { allocate, reverseAllocation, umsatzMitStand } from "../bank/index.ts";
+import { allocateForApi, reverseAllocation, umsatzMitStand } from "../bank/index.ts";
 import { transactionOut } from "./bankumsaetze.ts";
 import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { akteur, person } from "./person.ts";
@@ -11,7 +11,8 @@ import { CENTS, requestSchemas } from "./schemas.ts";
 
 /*
  * Zusatz von JuristaLabs, nicht Teil des Originals: Bankumsätze über die REST-API Belegen und Rechnungen zuordnen, ohne
- * Beleg buchen und beides aufheben, mit dem eigenen Recht bank:zuordnen. Gebucht wird mit allocate und reverseAllocation
+ * Beleg oder als Steuerzahlung buchen und alles aufheben, mit dem eigenen Recht bank:zuordnen. Gebucht wird mit
+ * allocateForApi (bank/allocation-api.ts) und reverseAllocation
  * wie im Bankabgleich. Der offene Betrag, den ein Mensch vor sich hatte, ist Pflicht: Nach der ersten Zuordnung stimmt er
  * nicht mehr, eine Wiederholung bucht also nicht doppelt.
  *
@@ -42,7 +43,7 @@ export const bankAllocationSchema = z
 
 /**
  * Arten ohne Beleg, die mit einer Auswahl vollständig beschrieben sind. Lohn setzt eine Lohnabrechnung voraus, Zinsen oft
- * eine Kapitalertragsteuer, Steuern und Darlehen weitere Angaben; sie bleiben im Bankabgleich.
+ * eine Kapitalertragsteuer, Darlehen weitere Angaben; sie bleiben im Bankabgleich. Steuern eines Jahres: bankTaxPaymentSchema.
  */
 const OHNE_BELEG = ["gebuehren", "geldtransit", "privat", "ustVorauszahlung", "sondervorauszahlung"] as const;
 
@@ -55,6 +56,35 @@ export const bankDirectBookingSchema = z
   .strict()
   .register(requestSchemas, { id: "BankDirectBooking" });
 
+/**
+ * Steuern, die eine Firma oder ihr Inhaber selbst zahlt. Kapitalertragsteuer behält die Bank ein: Sie ist nur ein Teil einer
+ * Zinsgutschrift und nie eine eigene Zahlung.
+ */
+const STEUERN = ["kst", "soli", "gewst", "ust", "est", "kist"] as const;
+
+const steuerteil = z
+  .object({
+    tax: z.enum(STEUERN).describe("Steuerart; ust nur für frühere Jahre, est und kist nur im Einzelunternehmen"),
+    year: z.number().int().describe("Jahr, für das die Steuer festgesetzt ist, höchstens das Jahr der Zahlung"),
+    item: z.enum(STEUER_POSTEN_KEYS).describe("steuer für die Steuer selbst, sonst die steuerliche Nebenleistung"),
+    amount: cents.describe(`Teil des Umsatzes mit seinem Vorzeichen. ${CENTS}`),
+  })
+  .strict();
+
+/** Mehrere Teile, weil eine Abbuchung oft Körperschaftsteuer und Solidaritätszuschlag enthält und beide eigene Konten haben */
+export const bankTaxPaymentSchema = z
+  .object({
+    parts: z.array(steuerteil).min(1).max(6).describe("Steuern in dieser Zahlung; zusammen genau der offene Betrag"),
+    open: offen,
+    person,
+  })
+  .strict()
+  .refine((d) => d.parts.reduce((summe, teil) => summe + teil.amount, 0) === d.open, {
+    message: "Die Teile müssen zusammen den offenen Betrag ergeben.",
+    path: ["parts"],
+  })
+  .register(requestSchemas, { id: "BankTaxPayment" });
+
 const bankAllocationReversalSchema = z.object({ person }).strict().register(requestSchemas, { id: "BankAllocationReversal" });
 
 async function umsatzNachher(id: string): Promise<ApiResult> {
@@ -62,17 +92,23 @@ async function umsatzNachher(id: string): Promise<ApiResult> {
   return umsatz ? ok(transactionOut(umsatz)) : notFound(UMSATZ_FEHLT);
 }
 
+/** Warum nichts gebucht wird: Der Umsatz fehlt, oder offen ist inzwischen ein anderer Betrag als gezeigt; sonst null */
+async function abweichung(id: string, open: number): Promise<ApiResult | null> {
+  const umsatz = await umsatzMitStand(id);
+  if (!umsatz) return notFound(UMSATZ_FEHLT);
+  return umsatz.open === open ? null : fail("conflict", STAND_GEAENDERT);
+}
+
 async function allocateHandler(request: ApiRequest): Promise<ApiResult> {
   const parsed = validate(bankAllocationSchema, request.body);
   if ("failure" in parsed) return parsed.failure;
   const { documentId, invoiceId, amount, open } = parsed.data;
   const transactionId = request.params.id!;
-  const umsatz = await umsatzMitStand(transactionId);
-  if (!umsatz) return notFound(UMSATZ_FEHLT);
-  if (umsatz.open !== open) return fail("conflict", STAND_GEAENDERT);
+  const anders = await abweichung(transactionId, open);
+  if (anders) return anders;
   const ziel = documentId ? { kind: "document" as const, documentId } : { kind: "invoice" as const, invoiceId: invoiceId! };
   // Vergleicht offen unter der Sperre noch einmal, falls zwei Anfragen gleichzeitig kommen
-  await allocate(akteur(request, parsed.data.person), { ...ziel, transactionId, amount, offen: open });
+  await allocateForApi(akteur(request, parsed.data.person), { transactionId, offen: open, parts: [{ ...ziel, amount }] });
   return umsatzNachher(transactionId);
 }
 
@@ -82,10 +118,26 @@ async function directBookingHandler(request: ApiRequest): Promise<ApiResult> {
   if ("failure" in parsed) return parsed.failure;
   const { kind, open } = parsed.data;
   const transactionId = request.params.id!;
-  const umsatz = await umsatzMitStand(transactionId);
-  if (!umsatz) return notFound(UMSATZ_FEHLT);
-  if (umsatz.open !== open) return fail("conflict", STAND_GEAENDERT);
-  await allocate(akteur(request, parsed.data.person), { kind, transactionId, amount: open, offen: open });
+  const anders = await abweichung(transactionId, open);
+  if (anders) return anders;
+  await allocateForApi(akteur(request, parsed.data.person), { transactionId, offen: open, parts: [{ kind, amount: open }] });
+  return umsatzNachher(transactionId);
+}
+
+/** Bucht immer den ganzen offenen Betrag. Die Rückstellung des Jahres verbraucht steuerbuchung wie im Bankabgleich */
+async function taxPaymentHandler(request: ApiRequest): Promise<ApiResult> {
+  const parsed = validate(bankTaxPaymentSchema, request.body);
+  if ("failure" in parsed) return parsed.failure;
+  const { parts, open } = parsed.data;
+  const transactionId = request.params.id!;
+  const anders = await abweichung(transactionId, open);
+  if (anders) return anders;
+  const teile = parts.map(({ tax, year, item, amount }) => ({
+    kind: "steuer" as const,
+    amount,
+    steuer: { art: tax, jahr: year, posten: item },
+  }));
+  await allocateForApi(akteur(request, parsed.data.person), { transactionId, offen: open, parts: teile });
   return umsatzNachher(transactionId);
 }
 
@@ -127,7 +179,7 @@ export const BANK_ALLOCATION_ROUTES: ApiRoute[] = [
     summary: "Bankumsatz ohne Beleg buchen",
     description:
       "Bucht den ganzen offenen Betrag des Umsatzes ohne Beleg, wie im Bankabgleich: Bankgebühren, Umbuchung zwischen eigenen Konten, privat oder Umsatzsteuer an das Finanzamt. " +
-      "Lohn, Zinsen, Spenden, Darlehen und andere Steuern gehen nur in Haben. Aufheben lässt es sich wie jede Zuordnung.",
+      "Steuern eines Jahres bucht POST /bankumsaetze/{id}/steuerzahlung. Lohn, Zinsen, Spenden und Darlehen gehen nur in Haben. Aufheben lässt es sich wie jede Zuordnung.",
     requestBody: "BankDirectBooking",
     responses: { 200: { schema: "BankTransaction", description: "Der Umsatz nach der Buchung" } },
     errors: {
@@ -135,6 +187,24 @@ export const BANK_ALLOCATION_ROUTES: ApiRoute[] = [
       422: "Abgelehnt wie im Bankabgleich, z. B. auf einem privaten Konto oder in einem abgeschlossenen Jahr; nichts gebucht",
     },
     handler: directBookingHandler,
+  },
+  {
+    method: "POST",
+    path: "/bankumsaetze/{id}/steuerzahlung",
+    scope: "bank:zuordnen",
+    tag: "Bank",
+    summary: "Steuerzahlung oder Steuererstattung buchen",
+    description:
+      "Bucht den ganzen offenen Betrag des Umsatzes als eine oder mehrere Steuern mit ihrem Jahr, wie im Bankabgleich. Eine Zahlung für ein früheres Jahr verbraucht in GmbH und UG zuerst dessen Rückstellung, " +
+      "eine Erstattung zuerst die Forderung aus POST /wirtschaftsjahre/steuerforderung. " +
+      "Umsatzsteuer aus einer Voranmeldung bucht POST /bankumsaetze/{id}/ohne-beleg. Mehrere Teile lassen sich nur zusammen aufheben.",
+    requestBody: "BankTaxPayment",
+    responses: { 200: { schema: "BankTransaction", description: "Der Umsatz nach der Buchung" } },
+    errors: {
+      409: "Der offene Betrag ist ein anderer als in open; nichts gebucht",
+      422: "Abgelehnt wie im Bankabgleich, z. B. Steuerart passt nicht zur Rechtsform oder das Jahr liegt nach der Zahlung; nichts gebucht",
+    },
+    handler: taxPaymentHandler,
   },
   {
     method: "POST",

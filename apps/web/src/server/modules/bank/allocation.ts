@@ -30,7 +30,7 @@ import type { Tx } from "../../db/index.ts";
 import { offeneLohnverbindlichkeit, sperreLohnzahlung } from "../lohn/index.ts";
 import { loadCostCenterCodes, ohneSphaere, SPHAERE_ANLEGEN } from "../kostenstellen/index.ts";
 import { assertUstvaOffen, freigabeNachziehen } from "../umsatzsteuer/index.ts";
-import { kontierungSteuerzahlung, sperreSteuerrueckstellung, steuerangabeSchema, steuerbuchung } from "./steuerzahlung.ts";
+import { forderungskonto, kontierungSteuerzahlung, sperreSteuerrueckstellung, steuerangabeSchema, steuerbuchung } from "./steuerzahlung.ts";
 import { darlehenBuchung, loanPartSchema } from "./darlehen.ts";
 import { ueberzahlungBuchung } from "./ueberzahlung.ts";
 import { aufladungBuchung, eigenesKontoSchema, kategorieAngabeSchema, kategoriebuchung } from "./direkt-kategorie.ts";
@@ -377,7 +377,8 @@ export async function allocateSplitIn(tx: Tx, input: SplitInput): Promise<void> 
   const mitRueckstellung = input.parts.some((part) => {
     if (part.kind !== "steuer") return false;
     const kontierung = kontierungSteuerzahlung(company, bank, part.steuer, part.amount);
-    return kontierung.ok && kontierung.rueckstellung !== null;
+    const forderung = forderungskonto(company, bank, part.steuer, part.amount);
+    return kontierung.ok && (kontierung.rueckstellung !== null || forderung !== null);
   });
   if (mitRueckstellung) await sperreSteuerrueckstellung(tx);
   const splitId = randomUUID();

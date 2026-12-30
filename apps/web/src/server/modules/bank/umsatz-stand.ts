@@ -53,6 +53,9 @@ const zuordnungen = (tx: Tx, umsatzIds: string[]) =>
     .select({
       id: a.id,
       transactionId: a.transactionId,
+      tax: a.taxType,
+      taxYear: a.taxYear,
+      taxItem: a.taxItem,
       kind: a.kind,
       amount: a.amount,
       invoiceId: a.invoiceId,

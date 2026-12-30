@@ -40,3 +40,20 @@ Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Proj
 - `POST /voranmeldungen/abgabe` vermerkt die Abgabe in Mein ELSTER, das Übermittlungsprotokoll ist die Datei eines Belegs. Das Transferticket muss in ihrem Text stehen. Gesendet wird nichts.
 - Beide verlangen das neue Recht `umsatzsteuer:vermerken`.
 - Neue Dateien: `voranmeldungen.ts`, `voranmeldungen.test.ts` und `person.ts` unter `apps/web/src/server/modules/api/`, dazu `apps/web/src/server/modules/belege/pdf-enthaelt-text.ts`.
+
+## Fristen, Steuerzahlungen und Jahresabschluss (Image 0.20.0-jurista.4, 30.12.2026)
+
+- `GET /voranmeldungen` nennt je Zeitraum den letzten Tag als `dueDate`.
+- `GET /voranmeldungen/dauerfrist` und `POST /voranmeldungen/dauerfrist` lesen und setzen die Dauerfristverlängerung eines Jahres samt Sondervorauszahlung, mit dem Recht `umsatzsteuer:vermerken`. Gesendet wird nichts.
+- `POST /bankumsaetze/{id}/steuerzahlung` bucht den ganzen offenen Betrag als eine oder mehrere Steuern mit ihrem Jahr, mit dem Recht `bank:zuordnen`.
+- `GET /bankumsaetze` nennt zu einer solchen Zuordnung `tax`, `taxYear` und `taxItem`.
+- `GET /wirtschaftsjahre` nennt abgelaufene Jahre mit Bilanz, die nicht abgeschlossen sind, und ihren nächsten Schritt.
+- `POST /wirtschaftsjahre/afa`, `/steuerangaben`, `/steuerrueckstellung`, `/steuerrueckstellung/stornieren`, `/ruecklage` und `/abschliessen` führen je einen Schritt aus.
+- `POST /wirtschaftsjahre/steuerforderung` bucht zu hohe Vorauszahlungen zum Bilanzstichtag als Forderung. Das Original bucht sie nicht.
+- Eine Steuererstattung für ein früheres Jahr verbraucht in GmbH und UG zuerst diese Forderung, auch im Bankabgleich der Oberfläche. Geändert sind dafür `steuerzahlung.ts` und `allocation.ts` unter `apps/web/src/server/modules/bank/`.
+- Eine aufgehobene und neu zugeordnete Steuerzahlung verbraucht die Rückstellung wieder. Das Original übersieht dabei die Gegenbuchung, weil sie das heutige Datum trägt.
+- Nach dem Aufheben nehmen die drei Aufrufe zum Buchen eines Umsatzes ihn auch dann wieder an, wenn mehrere Zuordnungen aufgehoben sind. Im Bankabgleich wählt ein Mensch, welche gemeint ist, die Aufrufe verteilen den Betrag selbst. Eine Buchung kann dadurch in mehreren Stücken in `allocations` stehen. Neue Datei: `apps/web/src/server/modules/bank/allocation-api.ts`.
+- Ein Jahr lässt sich nicht abschließen, solange eine Zahlung oder Erstattung für seine Steuern zugeordnet ist, Rückstellung oder Forderung aber fehlen.
+- Alle Aufrufe unter `/wirtschaftsjahre` verlangen das neue Recht `jahr:abschliessen`.
+- Strenger als das Original: Abgeschlossen wird erst, wenn die Steuern und bei einer UG die gesetzliche Rücklage gebucht sind.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `dauerfrist.ts`, `wirtschaftsjahre.ts`, ihre Tests und `bank-steuerzahlung.test.ts`.

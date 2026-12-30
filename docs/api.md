@@ -159,9 +159,10 @@ Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofo
 | `leistungen:lesen` | `GET /leistungen`, `GET /leistungen/{id}` |
 | `leistungen:schreiben` | dazu `POST /leistungen`, `DELETE /leistungen/{id}` |
 | `bank:lesen` | `GET /bankumsaetze`, `GET /bankumsaetze/{id}`, `GET /kontoauszuege` |
-| `bank:zuordnen` | dazu `POST /bankumsaetze/{id}/zuordnen`, `POST /bankumsaetze/{id}/ohne-beleg`, `POST /zuordnungen/{id}/aufheben`, `GET /belege/{id}/stornovorschau` |
+| `bank:zuordnen` | dazu `POST /bankumsaetze/{id}/zuordnen`, `POST /bankumsaetze/{id}/ohne-beleg`, `POST /bankumsaetze/{id}/steuerzahlung`, `POST /zuordnungen/{id}/aufheben`, `GET /belege/{id}/stornovorschau` |
 | `bank:auszug` | `POST /kontoauszuege` |
-| `umsatzsteuer:vermerken` | `GET /voranmeldungen`, `POST /voranmeldungen/abgabe` |
+| `umsatzsteuer:vermerken` | `GET /voranmeldungen`, `POST /voranmeldungen/abgabe`, `GET /voranmeldungen/dauerfrist`, `POST /voranmeldungen/dauerfrist` |
+| `jahr:abschliessen` | `GET /wirtschaftsjahre`, `POST /wirtschaftsjahre/afa`, `POST /wirtschaftsjahre/steuerangaben`, `POST /wirtschaftsjahre/steuerrueckstellung`, `POST /wirtschaftsjahre/steuerforderung`, `POST /wirtschaftsjahre/steuerrueckstellung/stornieren`, `POST /wirtschaftsjahre/ruecklage`, `POST /wirtschaftsjahre/abschliessen` |
 | `bank:importieren` | `GET /bankquellen`, `POST /bankimporte` |
 | `uebersicht:lesen` | `GET /uebersicht`, `GET /offene-posten` |
 | `webhooks:verwalten` | eigene [Webhooks](webhooks.md) anlegen, lesen, testen und löschen; jedes Ereignis braucht dazu sein Leserecht |

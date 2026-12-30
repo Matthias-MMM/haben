@@ -176,6 +176,24 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze über die REST-API zuordnen (Pos
     expect(await zahlungen(rufen, belegId)).toEqual([]);
   });
 
+  it("ordnet nach einer aufgehobenen Teilzahlung den ganzen Umsatz demselben Beleg zu", async () => {
+    const belegId = await beleg();
+    const umsatzId = await umsatz("-119,00");
+    const rufen = await aufrufer(["bank:zuordnen"]);
+    const pfad = `/bankumsaetze/${umsatzId}/zuordnen`;
+    const teil = await rufen("POST", pfad, { documentId: belegId, amount: -5_000, open: -11_900, person: PERSON });
+    expect(teil.status, JSON.stringify(teil.json)).toBe(200);
+    const [erste] = teil.json.allocations as { id: string }[];
+    expect((await rufen("POST", `/zuordnungen/${erste!.id}/aufheben`, { person: PERSON })).status).toBe(200);
+
+    const ganz = await rufen("POST", pfad, { documentId: belegId, amount: -11_900, open: -11_900, person: PERSON });
+    expect(ganz.status, JSON.stringify(ganz.json)).toBe(200);
+    expect(ganz.json).toMatchObject({ open: 0 });
+    // Ein Stück ersetzt die aufgehobene Zuordnung, der Rest war nie zugeordnet
+    const betraege = (ganz.json.allocations as { amount: number }[]).map((a) => a.amount);
+    expect(betraege.sort((a, b) => a - b)).toEqual([-6_900, -5_000]);
+  });
+
   it.each([
     { kind: "gebuehren", betrag: "-5,90", cent: -590 },
     { kind: "geldtransit", betrag: "-500,00", cent: -50_000 },

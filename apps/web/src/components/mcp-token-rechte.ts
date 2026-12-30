@@ -276,7 +276,14 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     label: "Abgabe von Voranmeldungen vermerken",
     kurz: "Voranmeldungen",
     zeilenLabel: "Umsatzsteuer: Abgabe vermerken",
-    hint: "Liest die Werte offener Voranmeldungen und vermerkt, dass eine in Mein ELSTER abgegeben ist; das schreibt sie fest. Sendet nichts.",
+    hint: "Liest die Werte offener Voranmeldungen und vermerkt, dass eine in Mein ELSTER abgegeben ist; das schreibt sie fest. Trägt auch eine Dauerfristverlängerung ein. Sendet nichts.",
+  },
+  {
+    scope: "jahr:abschliessen",
+    label: "Wirtschaftsjahre abschließen",
+    kurz: "Jahresabschluss",
+    zeilenLabel: "Wirtschaftsjahr: Abschließen",
+    hint: "Bucht AfA, Steuern und die Rücklage einer UG für ein abgelaufenes Jahr und schließt es ab. Danach nimmt das Jahr keine Buchung mehr an.",
   },
   {
     scope: "webhooks:verwalten",

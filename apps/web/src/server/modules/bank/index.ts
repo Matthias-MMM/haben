@@ -274,3 +274,7 @@ export { gezahlteSteuern, letzteVorauszahlungen } from "./gezahlte-steuern.ts";
 
 export { kontoStandAm } from "./kontostand.ts";
 export { insertAllocation } from "./settlement-store.ts";
+// Zusatz von JuristaLabs: Zuordnungen über die REST-API
+export { allocateForApi } from "./allocation-api.ts";
+// Zusatz von JuristaLabs: Konten der Forderungen, die der Jahresabschluss bucht
+export { STEUERFORDERUNG } from "./steuerzahlung.ts";

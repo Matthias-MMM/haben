@@ -18,6 +18,9 @@ const cents = inCents(z.number().int());
 
 const allocationSchema = z.object({
   id: z.uuid().describe("Kennung der Zuordnung, für POST /zuordnungen/{id}/aufheben"),
+  tax: z.string().nullable().describe("Zusatz von JuristaLabs: Steuerart einer Steuerzahlung, sonst null"),
+  taxYear: z.number().int().nullable().describe("Zusatz von JuristaLabs: Jahr dieser Steuer, sonst null"),
+  taxItem: z.string().nullable().describe("Zusatz von JuristaLabs: steuer oder die Nebenleistung, sonst null"),
   kind: z
     .enum(schema.allocationKindEnum.enumValues)
     .describe(

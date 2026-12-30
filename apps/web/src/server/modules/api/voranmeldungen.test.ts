@@ -141,7 +141,15 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldungen über die REST-API (Postgres)"
     const vorher = await rufen("GET", LISTE);
     expect(vorher.status, JSON.stringify(vorher.json)).toBe(200);
     const { data } = voranmeldungen.vatReturnsDueSchema.parse(vorher.json);
-    expect(data[0]).toEqual({ year: 2026, month: 9, label: "September 2026", payable: -1_900, fields: [{ number: "66", amount: 1_900 }] });
+    // Der 10.10.2026 ist ein Samstag
+    expect(data[0]).toEqual({
+      year: 2026,
+      month: 9,
+      label: "September 2026",
+      dueDate: "2026-10-12",
+      payable: -1_900,
+      fields: [{ number: "66", amount: 1_900 }],
+    });
     expect(data[1]).toMatchObject({ year: 2026, month: 10, payable: 0, fields: [] });
 
     const auftrag = angaben(await hochgeladen(...PROTOKOLL));
@@ -160,6 +168,18 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldungen über die REST-API (Postgres)"
     expect(nachher.map((eine) => eine.month)).not.toContain(9);
     expect(nachher).toHaveLength(data.length - 1);
   }, 30_000);
+
+  it("nennt mit Dauerfristverlängerung einen Tag im Monat danach", async () => {
+    const rufen = await aufrufer(["umsatzsteuer:vermerken"]);
+    await vat.saveDauerfrist(actor, { year: 2026, active: true, sondervorauszahlung: null });
+    try {
+      const { data } = voranmeldungen.vatReturnsDueSchema.parse((await rufen("GET", LISTE)).json);
+      expect(data[0]).toMatchObject({ month: 9, dueDate: "2026-11-10" });
+    } finally {
+      // Die übrigen Tests rechnen ohne Verlängerung
+      await vat.saveDauerfrist(actor, { year: 2026, active: false, sondervorauszahlung: null });
+    }
+  });
 
   it("lässt einen Entwurf mit Werten von Hand, wie er ist", async () => {
     await vat.saveDraft(actor, { year: 2026, month: 9 }, { mode: "manuell", kz81: 0, kz86: 0, kz66: 1_000, reason: "Werte laut Steuerbüro" });

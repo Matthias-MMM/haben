@@ -1,8 +1,9 @@
-import { inCents, periodLabel, type VatPeriod } from "@haben/core";
+import { dueDate, inCents, periodLabel, type VatPeriod } from "@haben/core";
 import { z } from "zod";
 import { sniff } from "../../storage.ts";
 import { loadDocumentFile, pdfEnthaeltText } from "../belege/index.ts";
-import { computedValues, offeneZeitraeume, returnsForPeriod, saveDraft, vermerkeAbgabe } from "../umsatzsteuer/index.ts";
+import { type Company, loadCompany } from "../stammdaten/index.ts";
+import { computedValues, dauerfristFor, offeneZeitraeume, returnsForPeriod, saveDraft, vermerkeAbgabe } from "../umsatzsteuer/index.ts";
 import { fail, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { akteur, person } from "./person.ts";
 import type { ApiRoute } from "./routes.ts";
@@ -38,6 +39,7 @@ export const vatReturnsDueSchema = z
           year: z.number().int(),
           month: z.number().int().describe("Monat 1 bis 12, bei Quartalen 41 bis 44 wie bei ELSTER"),
           label: z.string().describe("Zeitraum in Worten, z. B. „4. Quartal 2026“"),
+          dueDate: isoDate.describe("Letzter Tag der Abgabe, mit Dauerfristverlängerung einen Monat später"),
           payable: cents.describe(`Ergebnis in Kz 83, negativ bei einer Erstattung. ${CENTS}`),
           fields: z
             .array(z.object({ number: z.string().describe("Nummer des Felds, z. B. 81"), amount: cents.describe(CENTS) }))
@@ -72,17 +74,25 @@ async function entwurfVonHand(zeitraum: VatPeriod) {
   return (await returnsForPeriod(zeitraum)).find((r) => r.status === "draft" && r.source === "manuell");
 }
 
-async function faellig(zeitraum: VatPeriod) {
+async function faellig(zeitraum: VatPeriod, bundesland: Company["bundesland"]) {
   const werte = (await entwurfVonHand(zeitraum)) ?? (await computedValues(zeitraum));
   const fields = FELDER.flatMap((nummer) => {
     const amount = werte[`kz${nummer}` as const];
     return amount ? [{ number: nummer, amount }] : [];
   });
-  return { year: zeitraum.year, month: zeitraum.month, label: periodLabel(zeitraum), payable: werte.kz83, fields };
+  return {
+    year: zeitraum.year,
+    month: zeitraum.month,
+    label: periodLabel(zeitraum),
+    dueDate: dueDate(zeitraum, bundesland, await dauerfristFor(zeitraum.year)),
+    payable: werte.kz83,
+    fields,
+  };
 }
 
 async function dueHandler(request: ApiRequest): Promise<ApiResult> {
-  const data = await Promise.all((await offeneZeitraeume(request.today)).map(faellig));
+  const { bundesland } = await loadCompany();
+  const data = await Promise.all((await offeneZeitraeume(request.today)).map((zeitraum) => faellig(zeitraum, bundesland)));
   return ok({ data } satisfies z.output<typeof vatReturnsDueSchema>);
 }
 
