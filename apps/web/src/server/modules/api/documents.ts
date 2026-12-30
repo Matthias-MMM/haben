@@ -27,6 +27,7 @@ import { firmaDesBelegs, loadCompany, type Company } from "../stammdaten/index.t
 import { fail, fileProblemFailure, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { db } from "../../db/index.ts";
 import { documentQuerySchema, documentUploadSchema, type documentSchema, type documentSummarySchema } from "./belege-schemas.ts";
+import { empfaengerName } from "./beleg-empfaenger.ts";
 
 /*
  * Belege über die REST-API (#104): eigene Werkzeuge, Dokumentenarchive und Skripte liefern Eingangsbelege, die wie beim
@@ -52,6 +53,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof getDocument>>> &
     ohneSphaere: string | null;
     kostenstellen: Awaited<ReturnType<typeof kostenstellenDerPositionen>>;
     bewirtung: ReturnType<typeof currentHospitality>;
+    empfaenger: string | null;
   };
 
 export const DOCUMENT_NOT_FOUND = "Beleg nicht gefunden.";
@@ -98,7 +100,22 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof documentSumm
 }
 
 function documentOut(
-  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, referenzen, betriebe, ohneSphaere, assets, kostenstellen, bewirtung }: Loaded,
+  {
+    document,
+    amounts,
+    positionen,
+    cancellation,
+    reentryId,
+    company,
+    inVorlage,
+    referenzen,
+    betriebe,
+    ohneSphaere,
+    assets,
+    kostenstellen,
+    bewirtung,
+    empfaenger,
+  }: Loaded,
   request: ApiRequest,
 ): z.output<typeof documentSchema> {
   // Vorlagegrundlagen (#3298) haben keine Buchungspositionen: Kategorie und Zeilen bleiben leer, die Splits nur gespeichert
@@ -112,6 +129,7 @@ function documentOut(
     extractedBy: document.extractedBy,
     extractionError: document.extractionError,
     supplierUstId: document.supplierUstId,
+    recipientName: empfaenger,
     supplierContactId: document.supplierContactId,
     ...referenzen,
     dueDate: document.dueDate,
@@ -181,6 +199,7 @@ async function load(id: string): Promise<Loaded | null> {
     ohneSphaere: await belegOhneSphaere(db, company, loaded.positionen),
     kostenstellen: await kostenstellenDerPositionen(db, loaded.positionen, false),
     assets: await assetsOfDocument(id),
+    empfaenger: await empfaengerName(id),
     bewirtung: currentHospitality(await hospitalityVersions(id), loaded.positionen, { ...loaded.document, amounts: loaded.amounts }),
   };
 }

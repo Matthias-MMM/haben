@@ -2,7 +2,15 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "../../db/index.ts";
 import { documentBankAllocations } from "../bank/index.ts";
-import { cancelDocument, cancellationIssues, documentCancellation, loadPositionen, plannedCancellationDate, selfBillingNumber } from "../belege/index.ts";
+import {
+  cancelDocument,
+  cancellationIssues,
+  documentCancellation,
+  loadPositionen,
+  plannedCancellationDate,
+  reenterDocument,
+  selfBillingNumber,
+} from "../belege/index.ts";
 import { documentSchema } from "./belege-schemas.ts";
 import { documentBody } from "./documents.ts";
 import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
@@ -13,6 +21,7 @@ import { isoDate, requestSchemas, responseSchemas } from "./schemas.ts";
  * Zusatz von JuristaLabs, nicht Teil des Originals: gebuchte Belege über die REST-API stornieren, mit dem eigenen Recht
  * belege:stornieren. Storniert wird mit cancelDocument wie in der Oberfläche. Wer storniert, nennt den Grund und genau
  * die Zuordnungen, die ein Mensch in der Vorschau gesehen hat; kam seither eine Zahlung dazu, ändert Haben nichts.
+ * Ein stornierter Beleg lässt sich mit demselben Recht neu erfassen, mit reenterDocument wie in der Oberfläche.
  */
 
 const NICHT_GEFUNDEN = "Beleg nicht gefunden.";
@@ -33,6 +42,12 @@ export const documentCancelledSchema = documentSchema
     cancelledNow: z.boolean().describe("true: mit diesem Aufruf storniert; false: war schon storniert, nichts geändert"),
   })
   .register(responseSchemas, { id: "DocumentCancelled" });
+
+export const documentReenteredSchema = documentSchema
+  .extend({
+    enteredNow: z.boolean().describe("true: mit diesem Aufruf neu erfasst; false: war schon neu erfasst, nichts geändert"),
+  })
+  .register(responseSchemas, { id: "DocumentReentered" });
 
 export const documentCancellationPreviewSchema = z
   .object({
@@ -104,6 +119,19 @@ async function cancelDocumentHandler(request: ApiRequest): Promise<ApiResult> {
   return body ? ok({ ...body, cancelledNow: !stand.storniert }) : notFound(NICHT_GEFUNDEN);
 }
 
+async function reenterDocumentHandler(request: ApiRequest): Promise<ApiResult> {
+  const id = request.params.id!;
+  const stand = await stornoStand(id);
+  if (!stand) return notFound(NICHT_GEFUNDEN);
+  if (!stand.storniert) return fail("unprocessable", "Neu erfassen geht nur bei einem stornierten Beleg.");
+  if (await selfBillingNumber(id)) {
+    return fail("unprocessable", "Eine stornierte Gutschrift behält ihre Nummer. Eine neue schreibst du in Haben.");
+  }
+  const { reentryId } = await documentCancellation(id);
+  const body = await documentBody(reentryId ?? (await reenterDocument(request.actor, id)), request);
+  return body ? ok({ ...body, enteredNow: reentryId === null }) : notFound(NICHT_GEFUNDEN);
+}
+
 export const DOCUMENT_CANCELLATION_ROUTES: ApiRoute[] = [
   {
     method: "GET",
@@ -132,5 +160,18 @@ export const DOCUMENT_CANCELLATION_ROUTES: ApiRoute[] = [
       422: "Nicht gebucht, Anlagegut, verrechnet, abgeschlossenes Jahr oder ein anderer Grund, aus dem auch Haben ablehnt; nichts geändert",
     },
     handler: cancelDocumentHandler,
+  },
+  {
+    method: "POST",
+    path: "/belege/{id}/neu-erfassen",
+    scope: "belege:stornieren",
+    tag: "Belege",
+    summary: "Stornierten Beleg neu erfassen",
+    description:
+      "Legt zu einem stornierten Beleg einen ungebuchten mit derselben Datei und denselben Angaben an, wie „Neu erfassen“ in Haben. " +
+      "Je storniertem Beleg gibt es einen. Eine Wiederholung liefert ihn mit enteredNow: false und ändert nichts.",
+    responses: { 200: { schema: "DocumentReentered", description: "Der neue Beleg (oder der schon vorhandene)" } },
+    errors: { 422: "Der Beleg ist nicht storniert oder eine selbst ausgestellte Gutschrift; nichts geändert" },
+    handler: reenterDocumentHandler,
   },
 ];

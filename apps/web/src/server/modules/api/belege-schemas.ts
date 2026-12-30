@@ -142,6 +142,10 @@ export const documentSchema = z
     extractedBy: z.enum(["zugferd", "xrechnung", "ki", "manuell"]).nullable().describe("Woher die Felder stammen"),
     extractionError: z.string().nullable().describe("Hinweis oder Fehler der Auslesung"),
     supplierUstId: z.string(),
+    recipientName: z
+      .string()
+      .nullable()
+      .describe("Zusatz von JuristaLabs: Rechnungsempfänger laut E-Rechnung oder KI-Auslesung, höchstens 200 Zeichen; null, wenn keiner gelesen ist"),
     supplierContactId: z.uuid().nullable().describe("Lieferant aus den Kontakten (GET /kontakte/{id}); null = frei eingetragen"),
     buyerOrderReference: z.string().describe(`Bestellnummer aus der E-Rechnung (BT-13), ${NUR_E_RECHNUNG}`),
     despatchAdviceReference: z.string().describe(`Lieferscheinnummer aus der E-Rechnung (BT-16), ${NUR_E_RECHNUNG}`),

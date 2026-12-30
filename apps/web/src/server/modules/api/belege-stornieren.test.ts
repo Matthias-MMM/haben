@@ -7,7 +7,7 @@ vi.mock("../belege/extraction.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../belege/extraction.ts")>()),
   extractionAvailable: () => true,
   extractDocument: async () => ({
-    extraction: { quelle: "test" },
+    extraction: { quelle: "test", empfaenger: "Testfirma" },
     fields: {
       ...{ supplierName: "Beispiel Telekom GmbH", supplierUstId: "", invoiceNumber: "T-1", documentDate: "2026-09-15", dueDate: null },
       ...{ currency: "EUR", category: "telefon", amounts: [{ taxRate: 1900, net: 4_000, tax: 760 }], warnings: [] },
@@ -141,5 +141,30 @@ describe.skipIf(!testDatabaseUrl)("Beleg über die REST-API stornieren (Postgres
     expect(json).toMatchObject({ date: null, allocations: [] });
     expect(json.problem).toBeTruthy();
     expect((await send("POST", `/belege/${id}/stornieren`, storno())).status).toBe(422);
+  });
+
+  it("erfasst einen stornierten Beleg genau einmal neu, mit seinen Angaben und dem Empfänger", async () => {
+    await firma("SKR03");
+    const send = await aufrufer([...alleRechte]);
+    const id = await gebucht(send, 4);
+    const pfad = `/belege/${id}/neu-erfassen`;
+    expect((await send("GET", `/belege/${id}`)).json).toMatchObject({ recipientName: "Testfirma" });
+    expect((await send("POST", pfad)).status).toBe(422);
+    expect((await send("POST", `/belege/${FREMD}/neu-erfassen`)).status).toBe(404);
+    expect((await send("POST", `/belege/${id}/stornieren`, storno())).status).toBe(200);
+    const nurBuchen = await aufrufer(["belege:buchen"]);
+    expect((await nurBuchen("POST", pfad)).status).toBe(403);
+
+    const neu = await send("POST", pfad);
+    expect(neu).toMatchObject({
+      status: 200,
+      json: { enteredNow: true, status: "neu", replacesId: id, supplierName: "Beispiel Telekom GmbH", gross: 4_760 },
+    });
+    // Die Auslesung der KI bleibt am stornierten Beleg, der Empfänger kommt von dort
+    expect(neu.json.recipientName).toBe("Testfirma");
+    expect(neu.json.id).not.toBe(id);
+    expect(await send("POST", pfad)).toMatchObject({ status: 200, json: { id: neu.json.id, enteredNow: false } });
+    expect((await send("GET", `/belege/${id}`)).json).toMatchObject({ replacedById: neu.json.id });
+    expect((await journal(id)).buchungen).toBe(2);
   });
 });

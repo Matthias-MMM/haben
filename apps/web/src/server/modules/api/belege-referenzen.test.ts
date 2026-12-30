@@ -207,7 +207,7 @@ describe.skipIf(!testDatabaseUrl)("Bestell- und Lieferscheinnummer am Beleg übe
     "%s: beide Nummern werden beim Hochladen gelesen und stehen in GET /belege/{id}",
     async (format) => {
       const angelegt = await eRechnung(format, "PH-1", { buyerOrder: "4500012345", sellerOrder: "AN-2026-007", despatchAdvice: "LS-0815" });
-      expect(angelegt).toMatchObject({ extractedBy: format === "zugferd" ? "zugferd" : "xrechnung", invoiceNumber: "PH-1" });
+      expect(angelegt).toMatchObject({ extractedBy: format === "zugferd" ? "zugferd" : "xrechnung", invoiceNumber: "PH-1", recipientName: "Testfirma" });
       expect(angelegt).toMatchObject({ buyerOrderReference: "4500012345", despatchAdviceReference: "LS-0815" });
       expect(await lesen(angelegt.id)).toMatchObject({ buyerOrderReference: "4500012345", despatchAdviceReference: "LS-0815" });
       expect(await filtern({ buyerOrderReference: "4500012345" })).toEqual({ total: 1, ids: [angelegt.id] });

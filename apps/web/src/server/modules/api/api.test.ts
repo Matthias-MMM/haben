@@ -1150,6 +1150,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/belege/{id}/buchen",
         "/belege/{id}/buchungsvorschau",
         "/belege/{id}/datei",
+        "/belege/{id}/neu-erfassen",
         "/belege/{id}/stornieren",
         "/belege/{id}/stornovorschau",
         "/ist-kosten",

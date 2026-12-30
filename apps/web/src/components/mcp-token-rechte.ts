@@ -314,7 +314,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     zeilenLabel: "Belege: Stornieren",
     liest: "belege:lesen",
     gruppe: "Belege",
-    hint: "Storniert gebuchte Belege mit Grund, samt den Zahlungen, die daran hängen; die alte Buchung bleibt stehen.",
+    hint: "Storniert gebuchte Belege mit Grund, samt den Zahlungen, die daran hängen; die alte Buchung bleibt stehen. Erfasst stornierte neu als Entwurf.",
   },
 ];
 

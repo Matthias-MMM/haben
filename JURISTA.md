@@ -9,8 +9,10 @@ Dies ist nicht das Original. JuristaLabs hat Haben am 30.12.2026 geändert und h
 ## Was dazugekommen ist
 
 - `GET /belege/{id}/stornovorschau` und `POST /belege/{id}/stornieren` mit dem neuen Recht `belege:stornieren`
+- `POST /belege/{id}/neu-erfassen` mit demselben Recht, für einen stornierten Beleg
 - `POST /bankumsaetze/{id}/zuordnen` und `POST /zuordnungen/{id}/aufheben` mit dem neuen Recht `bank:zuordnen`
 - die Kennung jeder Zuordnung in `GET /bankumsaetze`
+- der Rechnungsempfänger als `recipientName` in `GET /belege/{id}`
 - im Menü der Link „Geänderte Fassung (AGPL)“ auf diesen Branch
 
 Gebucht wird dabei mit den Funktionen und Prüfungen des Originals.

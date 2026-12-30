@@ -108,7 +108,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "belege:bearbeiten": "API: Belege lesen und ungebuchte Belege ändern (Lieferant, Datum, Positionen, Steuer); bucht nichts",
   "belege:buchen":
     "API: Belege lesen, die Buchungsvorschau mit Konten lesen und Belege ohne Klick in Haben buchen, mit denselben Prüfungen; Storno bleibt in Haben",
-  "belege:stornieren": "API: Belege lesen und gebuchte Belege mit Grund stornieren, samt den Zahlungen, die daran hängen",
+  "belege:stornieren": "API: Belege lesen, gebuchte Belege mit Grund stornieren, samt den Zahlungen, die daran hängen, und stornierte neu erfassen",
   "anlagen:lesen": "API: Anlagenverzeichnis lesen: Anlagen mit AfA, Restbuchwert und Beleg",
   "ist-kosten:lesen": "API: Gebuchte Ist-Kosten mit Kostenstellen lesen",
   "artikel:lesen": "API: Katalogartikel lesen",
