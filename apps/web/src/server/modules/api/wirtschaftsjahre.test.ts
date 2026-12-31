@@ -223,6 +223,45 @@ describe.skipIf(!testDatabaseUrl)("Wirtschaftsjahr abschließen über die REST-A
     expect((await rufen("POST", ABSCHLIESSEN, auftrag(berechnet))).json).toEqual({ closedNow: true });
   }, 30_000);
 
+  it.each(["gmbh", "ug"] as const)(
+    "%s: wartet mit dem Abschluss, bis das Stammkapital in diesem Jahr steht",
+    async (rechtsform) => {
+      await firma(rechtsform, 1_000_000);
+      // Die Eröffnung der erfundenen Firma bringt es mit, diese Umbuchung nimmt es wieder heraus
+      await buche("umbuchung", `${JAHR}-01-02`, [
+        ["0800", 2_500_000, 0],
+        ["0730", 0, 2_500_000],
+      ]);
+      const einlage = (tag: string) =>
+        buche("umbuchung", tag, [
+          ["0730", 2_500_000, 0],
+          ["0800", 0, 2_500_000],
+        ]);
+      const fehlt = (jahr: { issues: { blocking: boolean; text: string }[] }) =>
+        jahr.issues.some((punkt) => punkt.blocking && punkt.text.includes("kein Stammkapital"));
+      const rufen = await aufrufer(["jahr:abschliessen"]);
+
+      const [ohne] = await offene(rufen);
+      expect([fehlt(ohne!), ohne!.next]).toEqual([true, null]);
+      for (const path of [RUECKSTELLUNG, ABSCHLIESSEN]) {
+        const antwort = await rufen("POST", path, auftrag(ohne!));
+        expect(antwort.status, path).toBe(422);
+        expect(JSON.stringify(antwort.json), path).toContain("kein Stammkapital");
+      }
+
+      // Nach dem Stichtag gebucht, fehlt es in der Bilanz dieses Jahres weiter
+      await einlage(`${JAHR + 1}-01-01`);
+      const [spaeter] = await offene(rufen);
+      expect([fehlt(spaeter!), spaeter!.next]).toEqual([true, null]);
+
+      await einlage(`${JAHR}-01-03`);
+      const [danach] = await offene(rufen);
+      expect([fehlt(danach!), danach!.next]).toEqual([false, "taxFacts"]);
+      expect(await anzahl("year_closings")).toBe(0);
+    },
+    30_000,
+  );
+
   it.each(["SKR03", "SKR04"] as const)(
     "%s: schließt eine UG mit Gewinn erst mit der gesetzlichen Rücklage ab",
     async (kontenrahmen) => {

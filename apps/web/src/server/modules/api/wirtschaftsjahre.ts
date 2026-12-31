@@ -22,6 +22,7 @@ import { fail, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { akteur, person } from "./person.ts";
 import type { ApiRoute } from "./routes.ts";
 import { CENTS, isoDate, requestSchemas, responseSchemas } from "./schemas.ts";
+import { stammkapitalBis } from "./stammkapital.ts";
 import { abgeschlossene, steuerreste, taxRestSchema } from "./steuerrest.ts";
 
 /*
@@ -29,8 +30,8 @@ import { abgeschlossene, steuerreste, taxRestSchema } from "./steuerrest.ts";
  * mit dem eigenen Recht jahr:abschliessen. Gebucht wird mit den Funktionen der Oberfläche: AfA, Steuerangaben,
  * Steuerrückstellungen, Abschluss.
  *
- * Strenger als dort: closeYear prüft keine Steuern und kennt die gesetzliche Rücklage einer UG nicht. Ein Abschluss lässt
- * sich nicht zurücknehmen, deshalb lehnt der Aufruf ab, solange eines davon offen ist.
+ * Strenger als dort: closeYear prüft keine Steuern, kennt die gesetzliche Rücklage einer UG nicht und nimmt auch ein Jahr ohne
+ * Stammkapital an. Ein Abschluss lässt sich nicht zurücknehmen, deshalb lehnt der Aufruf ab, solange eines davon fehlt.
  *
  * Jeder Schritt nennt die Marke, die der Aufrufer gelesen hat. Sie ändert sich mit jeder Buchung des Jahres und mit den
  * Steuerangaben; so schließt niemand ein anderes Jahr ab, als er gesehen hat.
@@ -299,6 +300,17 @@ async function ruecklageDerUg(year: number, kontenrahmen: Kontenrahmen, result: 
   return { lossCarried, required, booked, missing: required - booked };
 }
 
+/** Was zu tun ist, wenn einer GmbH oder UG am Bilanzstichtag das Stammkapital in den Büchern fehlt; sonst null */
+async function kapitalProblem(year: number, bis: string, rechtsform: string): Promise<string | null> {
+  if ((rechtsform !== "gmbh" && rechtsform !== "ug") || (await stammkapitalBis(bis)) > 0) return null;
+  return (
+    `Für ${year} steht kein Stammkapital in den Büchern. Buchen Sie seine Einzahlung als „Einzahlung auf das Stammkapital“. ` +
+    "Ist sie schon anders gebucht, heben Sie diese Zuordnung vorher auf. " +
+    "Kam das Geld erst im Jahr danach, geben Sie dabei den Tag der Gründung an. " +
+    "Gab es die Firma schon vor dem Beginn dieser Bücher, fehlt die Eröffnungsbilanz; wenden Sie sich dann bitte an den Support."
+  );
+}
+
 /** Die Reihenfolge: Zuerst kommt, was das Ergebnis noch ändert, dann Steuern, dann Rücklage */
 function naechsterSchritt(jahr: Omit<Jahr, "next">, stornieren: boolean): Jahr["next"] {
   const hindert = (about: Jahr["issues"][number]["about"]) => jahr.issues.some((punkt) => punkt.blocking && punkt.about === about);
@@ -324,6 +336,9 @@ async function beschreibe(year: number, today: string): Promise<Jahr> {
     text: punkt.text,
   }));
   const { von, bis } = wirtschaftsjahrDerFirma(company, year);
+  const ohneKapital = await kapitalProblem(year, bis, stand.rechtsform);
+  // Als Punkt der Bücher: Damit warten Steuern, Rücklage und Abschluss von selbst
+  if (ohneKapital) issues.push({ blocking: true, about: "books", text: ohneKapital });
   const zeilen = steuern ? await steuerZeilen(year, bis) : [];
   const ueberholt = steuern !== null && steuernUeberholt(steuern, company.kontenrahmen, zeilen);
   // Auch fehlende AfA wartet auf den Storno, siehe afaProblem
@@ -645,7 +660,7 @@ export const FISCAL_YEAR_ROUTES: ApiRoute[] = [
     summary: "Wirtschaftsjahr abschließen",
     description:
       "Schließt das älteste offene Jahr ab. Danach nimmt Haben keine Buchung mit Datum darin mehr an, das lässt sich nicht zurücknehmen. " +
-      "Lehnt anders als die Oberfläche auch ab, solange Steuern oder die gesetzliche Rücklage einer UG offen sind.",
+      "Lehnt anders als die Oberfläche auch ab, solange Steuern, Stammkapital oder die gesetzliche Rücklage einer UG fehlen.",
     requestBody: "FiscalYearStep",
     responses: { 200: { schema: "FiscalYearClosed", description: "Abgeschlossen (oder war es schon)" } },
     errors: { 409: GEAENDERT_409, 422: "Etwas hindert den Abschluss, die Antwort nennt jeden Punkt; nichts abgeschlossen" },

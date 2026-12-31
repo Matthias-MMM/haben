@@ -297,7 +297,8 @@ export const BANK_ALLOCATION_ROUTES: ApiRoute[] = [
     summary: "Bankumsatz ohne Beleg buchen",
     description:
       "Bucht den ganzen offenen Betrag des Umsatzes ohne Beleg, wie im Bankabgleich: Bankgebühren, Umbuchung zwischen eigenen Konten, privat oder Umsatzsteuer an das Finanzamt. " +
-      "Steuern eines Jahres bucht POST /bankumsaetze/{id}/steuerzahlung. Lohn, Zinsen, Spenden und Darlehen gehen nur in Haben. Aufheben lässt es sich wie jede Zuordnung.",
+      "Steuern eines Jahres bucht POST /bankumsaetze/{id}/steuerzahlung, die Einzahlung auf das Stammkapital POST /bankumsaetze/{id}/stammkapital. " +
+      "Lohn, Zinsen, Spenden und Darlehen gehen nur in Haben. Aufheben lässt es sich wie jede Zuordnung.",
     requestBody: "BankDirectBooking",
     responses: { 200: { schema: "BankTransaction", description: "Der Umsatz nach der Buchung" } },
     errors: {

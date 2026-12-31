@@ -1145,6 +1145,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/bankumsaetze",
         "/bankumsaetze/{id}",
         "/bankumsaetze/{id}/ohne-beleg",
+        "/bankumsaetze/{id}/stammkapital",
         "/bankumsaetze/{id}/steuerzahlung",
         "/bankumsaetze/{id}/zuordnen",
         "/belege",
@@ -1216,6 +1217,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(doc.paths["/zuordnungen/rechnungen"]!.get!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/zuordnungen/verrechnungen"]!.get!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/bankumsaetze/{id}/steuerzahlung"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
+      expect(doc.paths["/bankumsaetze/{id}/stammkapital"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/kontoauszuege"]!.post!.security).toEqual([{ token: ["bank:auszug"] }]);
       expect(doc.paths["/voranmeldungen/abgabe"]!.post!.security).toEqual([{ token: ["umsatzsteuer:vermerken"] }]);
       expect(doc.paths["/rechnungen/extern/{id}/uebernehmen"]!.post!.security).toEqual([{ token: ["rechnungen:uebernehmen"] }]);

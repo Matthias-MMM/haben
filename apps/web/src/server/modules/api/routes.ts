@@ -8,6 +8,7 @@ import { INVOICE_ADOPTION_ROUTES } from "./rechnungen-uebernehmen.ts";
 import { INVOICE_BOOKING_ROUTES } from "./rechnungen-uebernehmen-buchen.ts";
 import { INVOICE_OFFSET_ROUTES } from "./rechnungen-verrechnen.ts";
 import { BANK_STATEMENT_ROUTES } from "./kontoauszuege.ts";
+import { SHARE_CAPITAL_ROUTES } from "./stammkapital.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
 import { ASSET_ROUTES } from "./anlagen.ts";
 import { IST_KOSTEN_ROUTE } from "./ist-kosten.ts";
@@ -401,6 +402,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...INVOICE_ADOPTION_ROUTES,
   ...INVOICE_BOOKING_ROUTES,
   ...INVOICE_OFFSET_ROUTES,
+  ...SHARE_CAPITAL_ROUTES,
   ...OVERVIEW_ROUTES,
   ...VAT_RETURN_ROUTES,
   ...VAT_EXTENSION_ROUTES,
