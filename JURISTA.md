@@ -57,3 +57,16 @@ Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Proj
 - Alle Aufrufe unter `/wirtschaftsjahre` verlangen das neue Recht `jahr:abschliessen`.
 - Strenger als das Original: Abgeschlossen wird erst, wenn die Steuern und bei einer UG die gesetzliche Rücklage gebucht sind.
 - Neue Dateien unter `apps/web/src/server/modules/api/`: `dauerfrist.ts`, `wirtschaftsjahre.ts`, ihre Tests und `bank-steuerzahlung.test.ts`.
+
+## Eigene Rechnungen (Image 0.20.0-jurista.5, 31.12.2026)
+
+- `GET /rechnungen/extern` nennt Ausgangsrechnungen, die auf das Übernehmen warten, mit den Werten, die das Formular vorschlägt. Die Antwort trägt die ältesten 20 und zählt alle.
+- Für eine PDF ohne lesbare E-Rechnung nennt diese Liste bei einem Kleinunternehmer § 19 UStG als Steuerbehandlung.
+- `POST /rechnungen/extern/{id}/uebernehmen` bucht eine davon mit den Angaben, die ein Mensch geprüft hat. Für Kleinunternehmer fragt der Aufruf wie das Formular nach, wenn die Umsatzgrenze überschritten ist.
+- `POST /rechnungen/extern/{id}/minderung-uebernehmen` bucht Storno oder Korrektur zu einer übernommenen Rechnung, nur aus einer E-Rechnung.
+- `POST /rechnungen/extern/{id}/verwerfen` nimmt eine Datei aus den wartenden.
+- Alle vier verlangen das neue Recht `rechnungen:uebernehmen`, die drei letzten auch `person`.
+- Eingeliefert wird weiter mit `POST /rechnungen/extern` des Originals.
+- `GET /zuordnungen/rechnungen` nennt festgeschriebene eigene Rechnungen mit offenem Betrag, nur mit Nummer, Kunde, Tag und Betrag, höchstens 500. `GET /zuordnungen/rechnungen/{id}` nennt eine davon, auch wenn sie bezahlt ist.
+- Beide verlangen das Recht `bank:zuordnen`. Es liest damit mehr als bis Image 4, eine ganze Rechnung aber weiter nicht.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `rechnungen-uebernehmen.ts`, `rechnungen-uebernehmen-buchen.ts`, ihre Tests, `rechnungen-umsatzgrenze.test.ts` und `bank-rechnungen.test.ts`.

@@ -1173,6 +1173,9 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/rechnungen",
         "/rechnungen/extern",
         "/rechnungen/extern/{id}",
+        "/rechnungen/extern/{id}/minderung-uebernehmen",
+        "/rechnungen/extern/{id}/uebernehmen",
+        "/rechnungen/extern/{id}/verwerfen",
         "/rechnungen/nummernkreis",
         "/rechnungen/wiederkehrend",
         "/rechnungen/wiederkehrend/{id}",
@@ -1199,14 +1202,18 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/wirtschaftsjahre/steuerforderung",
         "/wirtschaftsjahre/steuerrueckstellung",
         "/wirtschaftsjahre/steuerrueckstellung/stornieren",
+        "/zuordnungen/rechnungen",
+        "/zuordnungen/rechnungen/{id}",
         "/zuordnungen/{id}/aufheben",
       ]);
       expect(doc.paths["/belege/{id}/stornieren"]!.post!.security).toEqual([{ token: ["belege:stornieren"] }]);
       expect(doc.paths["/bankumsaetze/{id}/zuordnen"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/bankumsaetze/{id}/ohne-beleg"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
+      expect(doc.paths["/zuordnungen/rechnungen"]!.get!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/bankumsaetze/{id}/steuerzahlung"]!.post!.security).toEqual([{ token: ["bank:zuordnen"] }]);
       expect(doc.paths["/kontoauszuege"]!.post!.security).toEqual([{ token: ["bank:auszug"] }]);
       expect(doc.paths["/voranmeldungen/abgabe"]!.post!.security).toEqual([{ token: ["umsatzsteuer:vermerken"] }]);
+      expect(doc.paths["/rechnungen/extern/{id}/uebernehmen"]!.post!.security).toEqual([{ token: ["rechnungen:uebernehmen"] }]);
       expect(doc.paths["/wirtschaftsjahre/abschliessen"]!.post!.security).toEqual([{ token: ["jahr:abschliessen"] }]);
       expect(doc.paths["/webhooks"]!.post!.security).toEqual([{ token: ["webhooks:verwalten"] }]);
       expect(doc.paths["/tags"]!.get!.security).toEqual([{ token: ["kontakte:lesen"] }]);

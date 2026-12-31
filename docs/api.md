@@ -137,6 +137,7 @@ Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofo
 | `rechnungen:festschreiben` | alles von `rechnungen:lesen`, dazu `POST /rechnungen/{id}/festschreiben` (nur Entwürfe der gewählten Quelle, keine Abschlags- und Schlussrechnungen; unbezahlte nur mit **Auch unbezahlte Entwürfe festschreiben**) |
 | `rechnungen:mahnen` | alles von `rechnungen:lesen`, dazu `POST /rechnungen/{id}/mahnungen` (nur Rechnungen der gewählten Quelle, [Mahnen](api-mahnen.md)) |
 | `rechnungen:extern` | `POST /rechnungen/extern`, `GET /rechnungen/extern/{id}`, `GET /rechnungen/nummernkreis` |
+| `rechnungen:uebernehmen` | `GET /rechnungen/extern`, `POST /rechnungen/extern/{id}/uebernehmen`, `POST /rechnungen/extern/{id}/minderung-uebernehmen`, `POST /rechnungen/extern/{id}/verwerfen` |
 | `rechnungen:vorlagen-anlegen` | `POST /rechnungen/wiederkehrend` |
 | `rechnungen:vorlagen-bearbeiten` | `PATCH /rechnungen/wiederkehrend/{id}`, `DELETE /rechnungen/wiederkehrend/{id}` |
 | `angebote:lesen` | `GET /angebote`, `GET /angebote/{id}`, `GET /angebote/{id}/pdf` |
@@ -159,7 +160,7 @@ Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofo
 | `leistungen:lesen` | `GET /leistungen`, `GET /leistungen/{id}` |
 | `leistungen:schreiben` | dazu `POST /leistungen`, `DELETE /leistungen/{id}` |
 | `bank:lesen` | `GET /bankumsaetze`, `GET /bankumsaetze/{id}`, `GET /kontoauszuege` |
-| `bank:zuordnen` | dazu `POST /bankumsaetze/{id}/zuordnen`, `POST /bankumsaetze/{id}/ohne-beleg`, `POST /bankumsaetze/{id}/steuerzahlung`, `POST /zuordnungen/{id}/aufheben`, `GET /belege/{id}/stornovorschau` |
+| `bank:zuordnen` | dazu `POST /bankumsaetze/{id}/zuordnen`, `POST /bankumsaetze/{id}/ohne-beleg`, `POST /bankumsaetze/{id}/steuerzahlung`, `GET /zuordnungen/rechnungen`, `GET /zuordnungen/rechnungen/{id}`, `POST /zuordnungen/{id}/aufheben`, `GET /belege/{id}/stornovorschau` |
 | `bank:auszug` | `POST /kontoauszuege` |
 | `umsatzsteuer:vermerken` | `GET /voranmeldungen`, `POST /voranmeldungen/abgabe`, `GET /voranmeldungen/dauerfrist`, `POST /voranmeldungen/dauerfrist` |
 | `jahr:abschliessen` | `GET /wirtschaftsjahre`, `POST /wirtschaftsjahre/afa`, `POST /wirtschaftsjahre/steuerangaben`, `POST /wirtschaftsjahre/steuerrueckstellung`, `POST /wirtschaftsjahre/steuerforderung`, `POST /wirtschaftsjahre/steuerrueckstellung/stornieren`, `POST /wirtschaftsjahre/ruecklage`, `POST /wirtschaftsjahre/abschliessen` |

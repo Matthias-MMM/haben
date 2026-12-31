@@ -262,7 +262,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     kurz: "Bank-Zuordnung",
     zeilenLabel: "Bankumsätze: Zuordnen",
     liest: "bank:lesen",
-    hint: "Ordnet Bankumsätze Belegen und Rechnungen zu, bucht sie ohne Beleg und hebt beides auf.",
+    hint: "Nennt offene eigene Rechnungen mit Kunde und Betrag, ordnet Bankumsätze Belegen und Rechnungen zu, bucht sie ohne Beleg und hebt beides auf.",
   },
   {
     scope: "bank:auszug",
@@ -284,6 +284,13 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     kurz: "Jahresabschluss",
     zeilenLabel: "Wirtschaftsjahr: Abschließen",
     hint: "Bucht AfA, Steuern und die Rücklage einer UG für ein abgelaufenes Jahr und schließt es ab. Danach nimmt das Jahr keine Buchung mehr an.",
+  },
+  {
+    scope: "rechnungen:uebernehmen",
+    label: "Wartende Ausgangsrechnungen übernehmen",
+    kurz: "Rechnungen übernehmen",
+    zeilenLabel: "Ausgangsrechnungen: Übernehmen",
+    hint: "Liest Ausgangsrechnungen, die auf das Übernehmen warten, und bucht oder verwirft sie, auch Storno und Korrektur.",
   },
   {
     scope: "webhooks:verwalten",
