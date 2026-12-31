@@ -85,3 +85,26 @@ Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Proj
 - Gebucht wird auf die Konten, die das Original für Nachzahlungen und Erstattungen früherer Jahre nutzt.
 - Was aufgelöst ist, zählt in `steuerzahlung.ts` nicht mehr als offen, auch im Bankabgleich der Oberfläche.
 - Neue Dateien unter `apps/web/src/server/modules/api/`: `steuerrest.ts` und `steuerrest.test.ts`.
+
+## Voranmeldung und Säumniszuschlag in einer Zahlung (Image 0.20.0-jurista.7, 31.12.2026)
+
+- `POST /bankumsaetze/{id}/steuerzahlung` nimmt unter `advance` den Teil einer Zahlung, der eine Voranmeldung oder eine Sondervorauszahlung begleicht. Ihr Säumniszuschlag steht daneben in `parts`.
+- Beide Teile stehen einzeln in `allocations` und lassen sich nur zusammen aufheben.
+- Ohne `advance` arbeitet der Aufruf wie bis Image 6.
+
+## Steuern aus einer Eröffnung (Image 0.20.0-jurista.7, 31.12.2026)
+
+- Eine Zahlung oder Erstattung für ein Steuerjahr vor dem Beginn der Bücher verbraucht in GmbH und UG zuerst die Rückstellung oder Forderung aus der Eröffnungsbuchung, auch im Bankabgleich der Oberfläche. Das Original bucht sie als Aufwand oder Ertrag.
+- Eine Eröffnung nennt kein Steuerjahr. Ihr Bestand gilt deshalb für alle früheren Jahre zusammen.
+- `GET /wirtschaftsjahre` nennt diesen Bestand in `taxRests` unter dem letzten Jahr vor den Büchern, zu erkennen an `takenOver`.
+- `POST /wirtschaftsjahre/steuerrest` löst seinen Rest auf. `paidBefore` nennt, was vor Beginn der Bücher schon gezahlt war, bei anderen Jahren lehnt der Aufruf diese Angabe ab.
+- Geändert ist dafür `apps/web/src/server/modules/bank/steuerzahlung.ts`.
+
+## Ganz gekürzte Rechnungen (Image 0.20.0-jurista.7, 31.12.2026)
+
+- `POST /zuordnungen/rechnungen/{id}/verrechnen` gleicht eine Rechnung ohne Zahlung mit ihren Korrekturen aus, wenn sie den ganzen offenen Betrag decken.
+- `GET /zuordnungen/verrechnungen` nennt alle Verrechnungen, die gelten. `POST /zuordnungen/verrechnungen/{id}/aufheben` hebt eine auf.
+- Alle drei verlangen das Recht `bank:zuordnen`. Gebucht wird mit den Funktionen des Originals.
+- Für eine einzige Korrektur über die ganze unbezahlte Rechnung verlangt das Original ein Storno. Das gilt auch hier.
+- Bei mehreren Korrekturen bucht der Aufruf jede für sich.
+- Neue Datei: `apps/web/src/server/modules/api/rechnungen-verrechnen.ts`.

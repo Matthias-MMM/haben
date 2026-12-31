@@ -121,7 +121,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "leistungen:schreiben": "API: Leistungseinträge lesen, anlegen und löschen (Zeiterfassung)",
   "bank:lesen": "API: Bankumsätze aller Konten, auch privater, mit Gegenpartei, Verwendungszweck und Zuordnungen lesen; ordnet nichts zu und bucht nichts",
   "bank:zuordnen":
-    "API: Bankumsätze und offene eigene Rechnungen lesen (Nummer, Kunde, Tag, offener Betrag), Umsätze Belegen und Rechnungen zuordnen, ohne Beleg buchen und beides aufheben; jede Zuordnung bucht",
+    "API: Bankumsätze und offene eigene Rechnungen lesen (Nummer, Kunde, Tag, offener Betrag), Umsätze Belegen und Rechnungen zuordnen, ohne Beleg buchen, Rechnungen mit ihren Korrekturen verrechnen und alles aufheben; jede Zuordnung bucht",
   "bank:auszug": "API: Kontoauszüge als Datei einlesen, auch von einem neuen Konto; ordnet nichts zu und bucht nichts",
   "umsatzsteuer:vermerken":
     "API: offene Voranmeldungen mit ihren Werten lesen und die Abgabe in Mein ELSTER vermerken; schreibt sie fest, sendet nichts; dazu eine Dauerfristverlängerung eintragen",

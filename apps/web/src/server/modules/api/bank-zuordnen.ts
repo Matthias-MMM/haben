@@ -79,15 +79,29 @@ const steuerteil = z
   })
   .strict();
 
+/**
+ * Umsatzsteuer, die Haben ohne Jahr bucht. Das Finanzamt zieht sie oft mit ihrem Säumniszuschlag in einer Summe ein, und
+ * der hat ein eigenes Konto. Ohne einen solchen Zuschlag genügt ohne-beleg.
+ */
+const VORAUSZAHLUNGEN = ["ustVorauszahlung", "sondervorauszahlung"] as const;
+
+const vorauszahlung = z
+  .object({
+    kind: z.enum(VORAUSZAHLUNGEN).describe("Wie in POST /bankumsaetze/{id}/ohne-beleg"),
+    amount: cents.describe(`Teil des Umsatzes mit seinem Vorzeichen. ${CENTS}`),
+  })
+  .strict();
+
 /** Mehrere Teile, weil eine Abbuchung oft Körperschaftsteuer und Solidaritätszuschlag enthält und beide eigene Konten haben */
 export const bankTaxPaymentSchema = z
   .object({
-    parts: z.array(steuerteil).min(1).max(6).describe("Steuern in dieser Zahlung; zusammen genau der offene Betrag"),
+    parts: z.array(steuerteil).min(1).max(6).describe("Steuern in dieser Zahlung; mit advance zusammen genau der offene Betrag"),
+    advance: vorauszahlung.optional().describe("Voranmeldung oder Sondervorauszahlung, die dieselbe Zahlung begleicht, neben ihrem Säumniszuschlag in parts"),
     open: offen,
     person,
   })
   .strict()
-  .refine((d) => d.parts.reduce((summe, teil) => summe + teil.amount, 0) === d.open, {
+  .refine((d) => d.parts.reduce((summe, teil) => summe + teil.amount, d.advance?.amount ?? 0) === d.open, {
     message: "Die Teile müssen zusammen den offenen Betrag ergeben.",
     path: ["parts"],
   })
@@ -163,11 +177,15 @@ async function listPayableInvoicesHandler(request: ApiRequest): Promise<ApiResul
   });
 }
 
-async function getPayableInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
-  const id = request.params.id!;
-  const [rechnung] = await listInvoices(request.today, id);
+/** Eine Rechnung oder Korrektur im heutigen Stand; rechnungen-verrechnen.ts antwortet damit nach jeder Änderung */
+export async function payableInvoice(id: string, today: string): Promise<ApiResult> {
+  const [rechnung] = await listInvoices(today, id);
   if (rechnung?.status !== "final" || rechnung.kind === "storno") return notFound("Rechnung nicht gefunden.");
   return ok(rechnungOut(rechnung, summe(await offeneKorrekturen(id))));
+}
+
+async function getPayableInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
+  return payableInvoice(request.params.id!, request.today);
 }
 
 async function umsatzNachher(id: string): Promise<ApiResult> {
@@ -225,15 +243,16 @@ async function directBookingHandler(request: ApiRequest): Promise<ApiResult> {
 async function taxPaymentHandler(request: ApiRequest): Promise<ApiResult> {
   const parsed = validate(bankTaxPaymentSchema, request.body);
   if ("failure" in parsed) return parsed.failure;
-  const { parts, open } = parsed.data;
+  const { parts, advance, open } = parsed.data;
   const transactionId = request.params.id!;
   const anders = await abweichung(transactionId, open);
   if (anders) return anders;
-  const teile = parts.map(({ tax, year, item, amount }) => ({
+  const steuern = parts.map(({ tax, year, item, amount }) => ({
     kind: "steuer" as const,
     amount,
     steuer: { art: tax, jahr: year, posten: item },
   }));
+  const teile = advance ? [advance, ...steuern] : steuern;
   await allocateForApi(akteur(request, parsed.data.person), { transactionId, offen: open, parts: teile });
   return umsatzNachher(transactionId);
 }
@@ -296,7 +315,8 @@ export const BANK_ALLOCATION_ROUTES: ApiRoute[] = [
     description:
       "Bucht den ganzen offenen Betrag des Umsatzes als eine oder mehrere Steuern mit ihrem Jahr, wie im Bankabgleich. Eine Zahlung für ein früheres Jahr verbraucht in GmbH und UG zuerst dessen Rückstellung, " +
       "eine Erstattung zuerst die Forderung aus POST /wirtschaftsjahre/steuerforderung. " +
-      "Umsatzsteuer aus einer Voranmeldung bucht POST /bankumsaetze/{id}/ohne-beleg. Mehrere Teile lassen sich nur zusammen aufheben.",
+      "Umsatzsteuer aus einer Voranmeldung bucht POST /bankumsaetze/{id}/ohne-beleg; steckt ihr Säumniszuschlag in derselben Zahlung, steht sie hier unter advance. " +
+      "Mehrere Teile lassen sich nur zusammen aufheben.",
     requestBody: "BankTaxPayment",
     responses: { 200: { schema: "BankTransaction", description: "Der Umsatz nach der Buchung" } },
     errors: {
@@ -314,7 +334,8 @@ export const BANK_ALLOCATION_ROUTES: ApiRoute[] = [
     description:
       "Festgeschriebene eigene Rechnungen mit offenem Betrag, die neueste zuerst, nur mit Nummer, Kunde, Tag und Betrag. " +
       "Storno, Korrektur, stornierte und abgetretene Rechnungen fehlen. Offene Korrekturen sind schon abgezogen, siehe reducedBy; " +
-      "eine ganz gekürzte Rechnung steht mit open 0 darin. Zugeordnet wird mit POST /bankumsaetze/{id}/zuordnen.",
+      "eine ganz gekürzte Rechnung steht mit open 0 darin, POST /zuordnungen/rechnungen/{id}/verrechnen gleicht sie ohne Zahlung aus. " +
+      "Zugeordnet wird mit POST /bankumsaetze/{id}/zuordnen.",
     responses: { 200: { schema: "PayableInvoiceList", description: "Die offenen Rechnungen" } },
     handler: listPayableInvoicesHandler,
   },

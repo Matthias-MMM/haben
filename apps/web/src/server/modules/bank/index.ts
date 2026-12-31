@@ -277,4 +277,4 @@ export { insertAllocation } from "./settlement-store.ts";
 // Zusatz von JuristaLabs: Zuordnungen über die REST-API
 export { allocateForApi } from "./allocation-api.ts";
 // Zusatz von JuristaLabs: Forderungen, die der Jahresabschluss bucht, und was von den Steuern eines Jahres offen ist
-export { offeneRueckstellung, STEUERFORDERUNG, steuerrestText } from "./steuerzahlung.ts";
+export { offeneRueckstellung, STEUERFORDERUNG, steuerrestText, uebernommenBis } from "./steuerzahlung.ts";

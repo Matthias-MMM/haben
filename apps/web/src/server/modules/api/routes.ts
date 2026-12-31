@@ -6,6 +6,7 @@ import { BANK_TRANSACTION_ROUTES } from "./bankumsaetze.ts";
 import { BANK_ALLOCATION_ROUTES } from "./bank-zuordnen.ts";
 import { INVOICE_ADOPTION_ROUTES } from "./rechnungen-uebernehmen.ts";
 import { INVOICE_BOOKING_ROUTES } from "./rechnungen-uebernehmen-buchen.ts";
+import { INVOICE_OFFSET_ROUTES } from "./rechnungen-verrechnen.ts";
 import { BANK_STATEMENT_ROUTES } from "./kontoauszuege.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
 import { ASSET_ROUTES } from "./anlagen.ts";
@@ -399,6 +400,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...BANK_STATEMENT_ROUTES,
   ...INVOICE_ADOPTION_ROUTES,
   ...INVOICE_BOOKING_ROUTES,
+  ...INVOICE_OFFSET_ROUTES,
   ...OVERVIEW_ROUTES,
   ...VAT_RETURN_ROUTES,
   ...VAT_EXTENSION_ROUTES,

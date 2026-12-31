@@ -296,6 +296,41 @@ describe.skipIf(!testDatabaseUrl)("Steuerzahlungen über die REST-API buchen (Po
     expect(await saldo("1780")).toBe(-31_650);
   }, 60_000);
 
+  it.each(["ustVorauszahlung", "sondervorauszahlung"])(
+    "bucht %s und ihren Säumniszuschlag aus einer Abbuchung getrennt, auch nach dem Aufheben",
+    async (kind) => {
+      const rufen = await aufrufer(["bank:zuordnen"]);
+      const pfad = await umsatz(rufen, "-298,00", -29_800);
+      const parts = [{ tax: "ust", year: JAHR + 1, item: "saeumnis", amount: -1_300 }];
+      const auftrag = { parts, advance: { kind, amount: -28_500 }, open: -29_800, person: PERSON };
+
+      for (const versuch of ["zuerst", "nach dem Aufheben"]) {
+        const antwort = await rufen("POST", pfad, auftrag);
+        expect(antwort.status, `${versuch}: ${JSON.stringify(antwort.json)}`).toBe(200);
+        expect(antwort.json).toMatchObject({ open: 0 });
+        const gebucht = antwort.json.allocations as { id: string }[];
+        expect(gebucht).toHaveLength(2);
+        expect(gebucht).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ kind, tax: null, amount: -28_500 }),
+            expect.objectContaining({ kind: "steuer", tax: "ust", taxYear: JAHR + 1, taxItem: "saeumnis", amount: -1_300 }),
+          ]),
+        );
+        // Der Zuschlag ist eine Betriebsausgabe und keine gezahlte Umsatzsteuer
+        expect(await saldo("2103"), versuch).toBe(-1_300);
+        if (kind === "ustVorauszahlung") expect(await saldo("1780"), versuch).toBe(-28_500);
+        expect((await rufen("POST", pfad, auftrag)).status, "Wiederholung").toBe(409);
+
+        const zurueck = await rufen("POST", `/zuordnungen/${gebucht[0]!.id}/aufheben`, { person: PERSON });
+        expect(zurueck.status, JSON.stringify(zurueck.json)).toBe(200);
+        expect(zurueck.json).toMatchObject({ open: -29_800, allocations: [] });
+        expect(await saldo("2103"), versuch).toBe(0);
+        expect(await saldo("1780"), versuch).toBe(0);
+      }
+    },
+    60_000,
+  );
+
   it.each([
     { tax: "kst", year: JAHR + 1, item: "steuer", betrag: "-300,00", cent: -30_000, konto: "2200" },
     { tax: "soli", year: JAHR + 1, item: "steuer", betrag: "-16,50", cent: -1_650, konto: "2208" },
@@ -326,9 +361,16 @@ describe.skipIf(!testDatabaseUrl)("Steuerzahlungen über die REST-API buchen (Po
   });
 
   const steuer = { tax: "kst", year: JAHR, item: "steuer", amount: -5_000 };
+  const voranmeldung = { kind: "ustVorauszahlung", amount: -5_000 };
 
   it.each([
     { fall: "ohne Teile", body: { parts: [], open: -5_000, person: PERSON } },
+    { fall: "nur mit einer Voranmeldung", body: { parts: [], advance: voranmeldung, open: -5_000, person: PERSON } },
+    { fall: "mit einer Voranmeldung über den offenen Betrag hinaus", body: { parts: [steuer], advance: voranmeldung, open: -5_000, person: PERSON } },
+    {
+      fall: "mit einer anderen Art neben den Steuern",
+      body: { parts: [steuer], advance: { ...voranmeldung, kind: "privat" }, open: -10_000, person: PERSON },
+    },
     { fall: "mit Teilen, die den offenen Betrag nicht ergeben", body: { parts: [steuer], open: -6_000, person: PERSON } },
     { fall: "mit einbehaltener Kapitalertragsteuer", body: { parts: [{ ...steuer, tax: "kapest" }], open: -5_000, person: PERSON } },
     { fall: "ohne Jahr", body: { parts: [{ ...steuer, year: undefined }], open: -5_000, person: PERSON } },

@@ -262,7 +262,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     kurz: "Bank-Zuordnung",
     zeilenLabel: "Bankumsätze: Zuordnen",
     liest: "bank:lesen",
-    hint: "Nennt offene eigene Rechnungen mit Kunde und Betrag, ordnet Bankumsätze Belegen und Rechnungen zu, bucht sie ohne Beleg und hebt beides auf.",
+    hint: "Nennt offene eigene Rechnungen mit Kunde und Betrag, ordnet Bankumsätze Belegen und Rechnungen zu, bucht sie ohne Beleg, verrechnet Rechnungen mit ihren Korrekturen und hebt alles auf.",
   },
   {
     scope: "bank:auszug",

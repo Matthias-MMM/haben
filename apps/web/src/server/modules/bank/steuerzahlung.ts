@@ -4,13 +4,15 @@ import {
   steuerKontierung,
   steuerzahlungPosting,
   steuerzahlungText,
+  wirtschaftsjahrZu,
   type Cents,
   type Kontenrahmen,
   type PostingLine,
   type Rechtsform,
   type Steuerangabe,
 } from "@haben/core";
-import { and, eq, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { UserError } from "../../errors.ts";
 import { schema, type Tx } from "../../db/index.ts";
@@ -81,12 +83,31 @@ const STEUERREST = "Steuerrest ";
 export const steuerrestText = (jahr: number): string => `${STEUERREST}${jahr}:`;
 
 /**
+ * Zusatz von JuristaLabs: letztes Jahr vor dem Beginn der Bücher, wenn sie mit einer Eröffnung beginnen, sonst null.
+ * Rückstellung und Forderung aus der früheren Buchhaltung stehen in der Eröffnung und gelten für alle Steuerjahre bis dahin.
+ */
+export async function uebernommenBis(tx: Tx): Promise<number | null> {
+  const e = schema.journalEntries;
+  const storno = alias(e, "storno");
+  const [eroeffnung] = await tx
+    .select({ date: e.date })
+    .from(e)
+    .leftJoin(storno, eq(storno.reversesId, e.id))
+    .where(and(eq(e.sourceType, "eroeffnung"), isNull(e.reversesId), isNull(storno.id)))
+    .orderBy(asc(e.date))
+    .limit(1);
+  if (!eroeffnung) return null;
+  return wirtschaftsjahrZu(eroeffnung.date, wirtschaftsjahrEinstellung(await loadCompany(tx))).jahr - 1;
+}
+
+/**
  * Was von der Rückstellung für das Bezugsjahr noch offen ist: zum Schluss seines Wirtschaftsjahres gebildet (#2880) (Haben − Soll auf dem
  * Rückstellungskonto in Buchungen dieses Tages außer Zahlungen, so bucht der Jahresabschluss die Rückstellung) abzüglich
  * dessen, was Steuerzahlungen für dasselbe Jahr schon verbraucht haben, höchstens der Saldo des Kontos am Tag der Zahlung
  * (etwa nach einer Auflösung von Hand).
  * Zusatz von JuristaLabs: Mit `forderung` gilt dasselbe für eine Forderung, die im Soll steht. In den Saldo zählen
  * alle Zuordnungen für dieses Jahr, auch die Gegenbuchung einer aufgehobenen, die ein späteres Datum trägt.
+ * Für ein Jahr vor dem Beginn der Bücher ist es der Bestand aus der Eröffnung, gemeinsam für alle diese Jahre.
  */
 export async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, datum: string, kontenrahmen: Kontenrahmen, forderung = false): Promise<Cents> {
   await sperreSteuerrueckstellung(tx);
@@ -96,30 +117,34 @@ export async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, d
   const richtung = forderung ? sql`${l.debit} - ${l.credit}` : sql`${l.credit} - ${l.debit}`;
   const haben = sql<number>`coalesce(sum(${richtung}), 0)`.mapWith(Number);
   const konten = and(eq(l.account, konto), eq(e.kontenrahmen, kontenrahmen));
-  const [gebildet] = await tx
-    .select({ betrag: haben })
-    .from(l)
-    .innerJoin(e, eq(e.id, l.entryId))
-    .where(and(konten, eq(e.date, stichtag), ne(e.sourceType, "allocation"), sql`not starts_with(${e.description}, ${STEUERREST})`));
+  // Zusatz von JuristaLabs: Eine Eröffnung nennt kein Steuerjahr, ihr Bestand gilt für alle Jahre davor zusammen
+  const uebernommen = await uebernommenBis(tx);
+  const vorBeginn = uebernommen !== null && jahr <= uebernommen;
+  const bildung = vorBeginn
+    ? eq(e.sourceType, "eroeffnung")
+    : and(eq(e.date, stichtag), ne(e.sourceType, "allocation"), sql`not starts_with(${e.description}, ${STEUERREST})`);
+  const fuerJahr = vorBeginn ? lte(schema.allocations.taxYear, uebernommen) : eq(schema.allocations.taxYear, jahr);
+  const [gebildet] = await tx.select({ betrag: haben }).from(l).innerJoin(e, eq(e.id, l.entryId)).where(and(konten, bildung));
   // Verbraucht: Zahlungen für das Jahr samt Gegenbuchungen aufgehobener Zuordnungen (die Gegenzeile trägt dasselbe Jahr)
   const [verbraucht] = await tx
     .select({ betrag: haben })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
     .innerJoin(schema.allocations, and(eq(e.sourceType, "allocation"), eq(e.sourceId, schema.allocations.id)))
-    .where(and(konten, eq(schema.allocations.taxYear, jahr), sql`${e.date} > ${stichtag}`));
+    .where(and(konten, fuerJahr, sql`${e.date} > ${stichtag}`));
   const [saldo] = await tx
     .select({ betrag: haben })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
     .leftJoin(schema.allocations, and(eq(e.sourceType, "allocation"), eq(e.sourceId, schema.allocations.id)))
-    .where(and(konten, or(lte(e.date, datum), eq(schema.allocations.taxYear, jahr))));
-  // Zusatz von JuristaLabs: was nach dem Bescheid für dieses Jahr aufgelöst ist
+    .where(and(konten, or(lte(e.date, datum), fuerJahr)));
+  // Zusatz von JuristaLabs: was nach dem Bescheid aufgelöst ist, für die Zeit vor den Büchern unter ihrem letzten Jahr
+  const textanfang = steuerrestText(vorBeginn ? uebernommen : jahr);
   const [aufgeloest] = await tx
     .select({ betrag: haben })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
-    .where(and(konten, eq(e.sourceType, "manuell"), sql`starts_with(${e.description}, ${steuerrestText(jahr)})`));
+    .where(and(konten, eq(e.sourceType, "manuell"), sql`starts_with(${e.description}, ${textanfang})`));
   const uebrig = (gebildet?.betrag ?? 0) + (verbraucht?.betrag ?? 0) + (aufgeloest?.betrag ?? 0);
   return Math.max(0, Math.min(uebrig, saldo?.betrag ?? 0));
 }

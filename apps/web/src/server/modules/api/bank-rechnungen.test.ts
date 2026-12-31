@@ -9,6 +9,7 @@ import { dkbCsv } from "../bank/test-kontoauszug.ts";
 describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über die REST-API (Postgres)", () => {
   let api: typeof import("./index.ts");
   let zuordnen: typeof import("./bank-zuordnen.ts");
+  let verrechnen: typeof import("./rechnungen-verrechnen.ts");
   let umsaetze: typeof import("./bankumsaetze.ts");
   let mcp: typeof import("../mcp/index.ts");
   let bank: typeof import("../bank/index.ts");
@@ -26,6 +27,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
               'DE123456789', 'BY', 'DE89370400440532013000', 'ist', 'SKR03')`;
     api = await import("./index.ts");
     zuordnen = await import("./bank-zuordnen.ts");
+    verrechnen = await import("./rechnungen-verrechnen.ts");
     umsaetze = await import("./bankumsaetze.ts");
     mcp = await import("../mcp/index.ts");
     bank = await import("../bank/index.ts");
@@ -78,9 +80,8 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
     return umsaetze.bankTransactionSchema.parse(json);
   }
 
-  /** Entwurf über 1.190,00 € brutto, mit Fahrt über 1.428,00 € */
-  async function entwurf(contactId: string, mitFahrt = false) {
-    const fahrt = { description: "Fahrt", quantity: 1000, unit: "Psch.", unitPrice: 20_000, taxRate: 1900 as const };
+  /** Entwurf über 1.190,00 € brutto, dazu je weiterem Nettobetrag eine Position */
+  async function entwurf(contactId: string, weitere: number[] = []) {
     const { id } = await rechnungen.createDraft(actor, {
       contactId,
       issueDate: "2026-09-01",
@@ -89,20 +90,40 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
       paymentTermDays: 14,
       format: "zugferd",
       note: "",
-      lines: [{ description: "Leistungen August", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }, ...(mitFahrt ? [fahrt] : [])],
+      lines: [
+        { description: "Leistungen August", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 },
+        ...weitere.map((unitPrice) => ({ description: "Fahrt", quantity: 1000, unit: "Psch.", unitPrice, taxRate: 1900 as const })),
+      ],
     });
     return id as string;
+  }
+
+  async function rechnungAn(name: string, weitere: number[] = []) {
+    const id = await entwurf(await kunde(name), weitere);
+    return (await rechnungen.finalizeInvoice(actor, id, kleinunternehmerStand)).id as string;
+  }
+
+  /** Festgeschriebene Korrektur über eine ganze Position der Rechnung, gezählt ab 0 */
+  async function korrigiere(invoiceId: string, position: number) {
+    const zeilen = await sql`select id from invoice_lines where invoice_id = ${invoiceId} order by position`;
+    const auswahl = { lineIds: [zeilen[position]!.id as string] } as unknown as import("../rechnungen/index.ts").CorrectionSelection;
+    const korrektur = await rechnungen.createCorrection(actor, invoiceId, "2026-09-05", auswahl);
+    return (await rechnungen.finalizeInvoice(actor, korrektur.id as string, kleinunternehmerStand)).id as string;
   }
 
   it("verlangt bank:zuordnen, und dieses Recht öffnet keine ganze Rechnung", async () => {
     const eine = `/zuordnungen/rechnungen/${randomUUID()}`;
     const andere = await token(mcp.TOKEN_SCOPES.filter((scope) => scope !== "bank:zuordnen" && !(mcp.QUELLEN_RECHTE as readonly string[]).includes(scope)));
-    for (const path of ["/zuordnungen/rechnungen", eine]) {
+    for (const path of ["/zuordnungen/rechnungen", eine, "/zuordnungen/verrechnungen"]) {
       expect((await call(andere, "GET", path)).status, path).toBe(403);
     }
+    const verrechnung = { reducedBy: 100, person: PERSON };
+    expect((await call(andere, "POST", `${eine}/verrechnen`, verrechnung)).status).toBe(403);
     const t = await token();
     expect((await call(t, "GET", "/rechnungen")).status).toBe(403);
     expect((await call(t, "GET", eine)).status).toBe(404);
+    expect((await call(t, "POST", `${eine}/verrechnen`, verrechnung)).status).toBe(404);
+    expect((await call(t, "POST", `/zuordnungen/verrechnungen/${randomUUID()}/aufheben`, { person: PERSON })).status).toBe(404);
   });
 
   it("nennt nur, worauf noch Geld eingehen kann", () => {
@@ -170,7 +191,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
 
   it("zieht eine offene Korrektur ab und verrechnet sie mit der Zahlung über den Rest, auch nach dem Aufheben", async () => {
     const festschreiben = async (id: string) => (await rechnungen.finalizeInvoice(actor, id, kleinunternehmerStand)).id as string;
-    const invoiceId = await festschreiben(await entwurf(await kunde("Zweiter Kunde GmbH"), true));
+    const invoiceId = await festschreiben(await entwurf(await kunde("Zweiter Kunde GmbH"), [20_000]));
     const [fahrt] = await sql`select id from invoice_lines where invoice_id = ${invoiceId} order by position desc limit 1`;
     // createCorrection liest von einer Auswahl nach Positionen nur die Kennungen
     const auswahl = { lineIds: [fahrt!.id as string] } as unknown as import("../rechnungen/index.ts").CorrectionSelection;
@@ -221,5 +242,72 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
       expect(zurueck.json, JSON.stringify(zurueck.json)).toMatchObject({ open: 79_000, allocations: [] });
       expect(await zeile()).toMatchObject({ open: 79_000, reducedBy: 23_800 });
     }
+  });
+
+  it("verrechnet eine ganz gekürzte Rechnung ohne Zahlung mit allen Korrekturen, einmal und wieder aufhebbar", async () => {
+    const t = await token();
+    const invoiceId = await rechnungAn("Dritter Kunde GmbH", [20_000, 10_000]);
+    const verrechne = (reducedBy: number, wer: string | undefined = PERSON) =>
+      call(t, "POST", `/zuordnungen/rechnungen/${invoiceId}/verrechnen`, { reducedBy, person: wer });
+    const einzeln = async (id: string) => (await call(t, "GET", `/zuordnungen/rechnungen/${id}`)).json;
+    const gebucht = async () => {
+      const [zeile] = await sql`select count(*)::int as n from invoice_settlements where invoice_id = ${invoiceId}`;
+      return zeile!.n as number;
+    };
+
+    await bank.importStatement(actor, dkbCsv([["30.09.26", "Dritter Kunde GmbH", "Teil 6", "1.190,00"]]), null);
+    const [umsatz] = await sql`select id from bank_transactions where purpose = 'Teil 6'`;
+    await zahlen(t, umsatz!.id as string, invoiceId, 119_000);
+    const erste = await korrigiere(invoiceId, 1);
+    expect((await verrechne(23_800)).status, "es bliebe ein Rest").toBe(422);
+    const zweite = await korrigiere(invoiceId, 2);
+    expect(await einzeln(invoiceId)).toMatchObject({ open: 0, reducedBy: 35_700 });
+    for (const falsch of [23_800, 35_701]) expect((await verrechne(falsch)).status, String(falsch)).toBe(409);
+    expect((await verrechne(35_700, "")).status, "ohne Person").toBe(400);
+    expect(await gebucht()).toBe(0);
+
+    const antworten = await Promise.all([verrechne(35_700), verrechne(35_700)]);
+    expect(antworten.filter(({ status }) => status === 200).length, JSON.stringify(antworten)).toBe(1);
+    expect(await gebucht()).toBe(2);
+    for (const id of [invoiceId, erste, zweite]) expect(await einzeln(id), id).toMatchObject({ open: 0, reducedBy: 0 });
+    const offene = zuordnen.payableInvoiceListSchema.parse((await call(t, "GET", "/zuordnungen/rechnungen")).json);
+    expect(offene.data.map(({ id }) => id)).not.toContain(invoiceId);
+    // Das Verrechnungskonto steht nach jedem Paar auf null
+    const [konto] = await sql`select coalesce(sum(debit - credit), 0)::int as saldo, count(*)::int as n from journal_lines where account = '1590'`;
+    expect(konto).toMatchObject({ saldo: 0, n: 4 });
+
+    const liste = async () => {
+      const { status, json } = await call(t, "GET", "/zuordnungen/verrechnungen");
+      expect(status, JSON.stringify(json)).toBe(200);
+      return verrechnen.invoiceOffsetListSchema.parse(json);
+    };
+    const { data, total } = await liste();
+    expect(total).toBe(2);
+    expect(data.map(({ amount }) => amount).sort((a, b) => a - b)).toEqual([11_900, 23_800]);
+    for (const eine of data) {
+      expect(eine.customer).toBe("Dritter Kunde GmbH");
+      expect(eine.number).toBeTruthy();
+      expect(eine.correctionNumber).toBeTruthy();
+      expect(eine.correctionNumber).not.toBe(eine.number);
+    }
+
+    const kleine = data.find(({ amount }) => amount === 11_900)!;
+    const aufheben = () => call(t, "POST", `/zuordnungen/verrechnungen/${kleine.id}/aufheben`, { person: PERSON });
+    const zurueck = await aufheben();
+    expect(zurueck.status, JSON.stringify(zurueck.json)).toBe(200);
+    expect(zurueck.json).toMatchObject({ id: invoiceId, open: 0, reducedBy: 11_900 });
+    expect((await aufheben()).status).toBe(422);
+    expect((await liste()).total).toBe(1);
+    expect(await einzeln(zweite)).toMatchObject({ correction: true, open: -11_900 });
+    const wieder = await verrechne(11_900);
+    expect(wieder.status, JSON.stringify(wieder.json)).toBe(200);
+    expect(wieder.json).toMatchObject({ open: 0, reducedBy: 0 });
+    expect((await liste()).total).toBe(2);
+  });
+
+  it("braucht keinen Weg für eine einzige Korrektur über die ganze unbezahlte Rechnung: Haben verlangt ein Storno", async () => {
+    const invoiceId = await rechnungAn("Vierter Kunde GmbH");
+    // Schreibt ein neues Release sie fest, bliebe sie offen: settleInvoices lehnt sie ab, und unser Aufruf mit ihm
+    await expect(korrigiere(invoiceId, 0)).rejects.toThrow("Storno");
   });
 });

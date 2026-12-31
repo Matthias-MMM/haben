@@ -85,6 +85,52 @@ const FAELLE = [
   },
 ];
 
+/** Aus der früheren Buchhaltung übernommen, positiv eine Rückstellung, negativ eine Forderung (B7846) */
+const UEBERNOMMEN = [
+  {
+    fall: "Rückstellung für Gewerbesteuer",
+    konto: "0956",
+    bestand: 70_000,
+    betrag: "-600,00",
+    teile: [teil("gewst", -60_000, JAHR - 1)],
+    tax: "trade",
+    rest: 10_000,
+    ergebnis: "2281",
+  },
+  {
+    fall: "Rückstellung für Körperschaftsteuer aus zwei Jahren",
+    konto: "0963",
+    bestand: 79_125,
+    betrag: "-738,50",
+    teile: [teil("kst", -70_000, JAHR - 1), teil("soli", -3_850, JAHR - 2)],
+    tax: "corporate",
+    rest: 5_275,
+    ergebnis: "2204",
+  },
+  {
+    fall: "Forderung auf Gewerbesteuer",
+    konto: "1540",
+    bestand: -28_000,
+    betrag: "200,00",
+    teile: [teil("gewst", 20_000, JAHR - 1)],
+    tax: "trade",
+    rest: -8_000,
+    ergebnis: "2281",
+  },
+  {
+    fall: "Forderung auf Körperschaftsteuer",
+    konto: "1549",
+    bestand: -31_650,
+    betrag: "300,00",
+    teile: [teil("kst", 28_500, JAHR - 1), teil("soli", 1_500, JAHR - 1)],
+    tax: "corporate",
+    rest: -1_650,
+    ergebnis: "2203",
+  },
+];
+/** Aufwand und Ertrag aus Steuern früherer Jahre */
+const VORJAHRE = ["2203", "2204", "2209", "2210", "2281"];
+
 /** Zusatz von JuristaLabs: Reste von Steuerrückstellung und Steuerforderung nach dem Bescheid auflösen. Erfundene Daten. */
 describe.skipIf(!testDatabaseUrl)("Reste nach dem Steuerbescheid über die REST-API auflösen (Postgres)", () => {
   let api: typeof import("./index.ts");
@@ -139,12 +185,10 @@ describe.skipIf(!testDatabaseUrl)("Reste nach dem Steuerbescheid über die REST-
     return manual.createManualEntry(actor, { kind, date, description: "Test", lines }, HEUTE);
   }
 
-  function eroeffne(jahr: number) {
-    return buche("eroeffnung", `${jahr}-01-01`, [
-      ["1200", 3_500_000, 0],
-      ["0730", 0, 1_000_000],
-      ["0800", 0, 2_500_000],
-    ]);
+  function eroeffne(jahr: number, uebernommen: Zeile[] = []) {
+    // Die Bank gleicht aus, was aus der früheren Buchhaltung dazukommt
+    const mehr = uebernommen.reduce((bisher, [, soll, haben]) => bisher + haben - soll, 0);
+    return buche("eroeffnung", `${jahr}-01-01`, [["1200", 3_500_000 + mehr, 0], ["0730", 0, 1_000_000], ["0800", 0, 2_500_000], ...uebernommen]);
   }
 
   async function lies(rufen: Rufen) {
@@ -204,11 +248,12 @@ describe.skipIf(!testDatabaseUrl)("Reste nach dem Steuerbescheid über die REST-
 
       const pfad = await umsatz(rufen, `01.01.${kurz(JAHR + 1)}`, betrag, summe(teile));
       const id = await steuerzahlung(rufen, pfad, teile);
-      expect((await lies(rufen)).taxRests).toContainEqual({ year: JAHR, tax, rest });
+      expect((await lies(rufen)).taxRests).toContainEqual({ year: JAHR, tax, rest, takenOver: false });
       const falsch: [Record<string, unknown>, number][] = [
         [{ rest: rest + 1 }, 409],
         [{ rest: 0 }, 409],
         [{ assessed: festgesetzt + 1 }, 422],
+        [{ paidBefore: 0 }, 422],
         [{ assessedOn: `${JAHR}-12-31` }, 422],
         [{ assessedOn: `${JAHR + 3}-01-01` }, 422],
       ];
@@ -230,7 +275,7 @@ describe.skipIf(!testDatabaseUrl)("Reste nach dem Steuerbescheid über die REST-
 
       // Aufgehoben ist nur die Zahlung wieder offen, nicht auch der aufgelöste Rest
       expect((await rufen("POST", `/zuordnungen/${id}/aufheben`, { person: PERSON })).status).toBe(200);
-      expect((await lies(rufen)).taxRests).toContainEqual({ year: JAHR, tax, rest: -summe(teile) });
+      expect((await lies(rufen)).taxRests).toContainEqual({ year: JAHR, tax, rest: -summe(teile), takenOver: false });
       await steuerzahlung(rufen, pfad, teile);
       expect(await saldo(konto)).toBe(0);
       expect(await saldo(ergebnis)).toBe(rest);
@@ -257,7 +302,79 @@ describe.skipIf(!testDatabaseUrl)("Reste nach dem Steuerbescheid über die REST-
     const neu = await saldo("0956");
     expect(neu).toBeGreaterThan(0);
     const reste = (await lies(rufen)).taxRests.filter((einer) => einer.tax === "trade");
-    expect(reste).toEqual([{ year: JAHR, tax: "trade", rest: neu }]);
+    expect(reste).toEqual([{ year: JAHR, tax: "trade", rest: neu, takenOver: false }]);
+  }, 60_000);
+
+  it.each(UEBERNOMMEN)(
+    "$fall aus der Eröffnung: Zahlungen verbrauchen sie, und der Rest löst sich genau einmal auf",
+    async ({ konto, bestand, betrag, teile, tax, rest, ergebnis }) => {
+      const rufen = await aufrufer(["bank:zuordnen", "jahr:abschliessen"]);
+      await eroeffne(JAHR, bestand > 0 ? [[konto, 0, bestand]] : [[konto, -bestand, 0]]);
+      const offen = async () => (await lies(rufen)).taxRests;
+      const erwartet = (betragOffen: number) => [{ year: JAHR - 1, tax, rest: betragOffen, takenOver: true }];
+      expect(await offen()).toEqual(erwartet(bestand));
+
+      const pfad = await umsatz(rufen, `01.01.${kurz(JAHR + 1)}`, betrag, summe(teile));
+      const id = await steuerzahlung(rufen, pfad, teile);
+      expect(await offen()).toEqual(erwartet(rest));
+      expect(await saldo(konto)).toBe(rest);
+      // Die Steuer war schon in der früheren Buchhaltung Aufwand
+      for (const eines of VORJAHRE) expect(await saldo(eines), eines).toBe(0);
+
+      const vorher = 50_000;
+      const auftrag = {
+        year: JAHR - 1,
+        tax,
+        rest,
+        assessed: vorher - summe(teile),
+        paidBefore: vorher,
+        assessedOn: `${JAHR + 1}-01-01`,
+        person: PERSON,
+      };
+      const falsch: [Record<string, unknown>, number][] = [
+        [{ paidBefore: undefined }, 422],
+        [{ paidBefore: vorher + 1 }, 422],
+        [{ year: JAHR - 2 }, 422],
+        [{ rest: rest + 1 }, 409],
+        [{ assessedOn: `${JAHR - 1}-12-31` }, 422],
+      ];
+      for (const [aendern, status] of falsch) {
+        expect((await rufen("POST", STEUERREST, { ...auftrag, ...aendern })).status, JSON.stringify(aendern)).toBe(status);
+      }
+      expect(await saldo(konto)).toBe(rest);
+
+      const antworten = await Promise.all([rufen("POST", STEUERREST, auftrag), rufen("POST", STEUERREST, auftrag)]);
+      expect(
+        antworten.map(({ status }) => status).sort((a, b) => a - b),
+        JSON.stringify(antworten),
+      ).toEqual([200, 409]);
+      expect(await saldo(konto)).toBe(0);
+      expect(await saldo(ergebnis)).toBe(rest);
+      expect(await offen()).toEqual([]);
+
+      expect((await rufen("POST", `/zuordnungen/${id}/aufheben`, { person: PERSON })).status).toBe(200);
+      expect(await offen()).toEqual(erwartet(-summe(teile)));
+      await steuerzahlung(rufen, pfad, teile);
+      expect(await saldo(konto)).toBe(0);
+      expect(await saldo(ergebnis)).toBe(rest);
+    },
+    60_000,
+  );
+
+  it("trennt die übernommene Rückstellung von der des ersten eigenen Jahres", async () => {
+    const rufen = await aufrufer(["bank:zuordnen", "jahr:abschliessen"]);
+    await eroeffne(JAHR, [["0956", 0, 30_000]]);
+    await buche("umbuchung", `${JAHR}-12-15`, GEWINN);
+    await abschliessen(rufen);
+    const gewerbesteuer = async () => (await lies(rufen)).taxRests.filter((einer) => einer.tax === "trade");
+    const uebernommen = { year: JAHR - 1, tax: "trade", rest: 30_000, takenOver: true };
+    expect(await gewerbesteuer()).toEqual([uebernommen, { year: JAHR, tax: "trade", rest: 70_000, takenOver: false }]);
+
+    // Mehr als für das eigene Jahr zurückgestellt ist: Der Bestand der früheren Jahre bleibt trotzdem unberührt
+    const pfad = await umsatz(rufen, `01.01.${kurz(JAHR + 1)}`, "-800,00", -80_000);
+    await steuerzahlung(rufen, pfad, [teil("gewst", -80_000)]);
+    expect(await gewerbesteuer()).toEqual([uebernommen]);
+    expect(await saldo("2281")).toBe(-10_000);
   }, 60_000);
 
   const gueltig = { year: JAHR, tax: "trade", rest: 100, assessed: 100, assessedOn: `${JAHR + 1}-01-01`, person: PERSON };
@@ -272,6 +389,7 @@ describe.skipIf(!testDatabaseUrl)("Reste nach dem Steuerbescheid über die REST-
     { fall: "ohne Person", aendern: { person: undefined } },
     { fall: "ohne festgesetzte Steuer", aendern: { assessed: undefined } },
     { fall: "mit negativer Steuer", aendern: { assessed: -1 } },
+    { fall: "mit negativen früheren Zahlungen", aendern: { paidBefore: -1 } },
     { fall: "ohne Tag des Bescheids", aendern: { assessedOn: undefined } },
     { fall: "mit einer anderen Steuer", aendern: { tax: "vat" } },
   ])("400 $fall", async ({ aendern }) => {

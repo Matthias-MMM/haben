@@ -1,8 +1,8 @@
 import { formatEuro, inCents, steuerKontierung, wirtschaftsjahrZu, type Steuerangabe } from "@haben/core";
-import { and, between, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, between, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { offeneRueckstellung, STEUERFORDERUNG, steuerrestText } from "../bank/index.ts";
+import { offeneRueckstellung, STEUERFORDERUNG, steuerrestText, uebernommenBis } from "../bank/index.ts";
 import { createManualEntry } from "../buchhaltung/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { fail, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
@@ -19,6 +19,10 @@ import { CENTS, isoDate, requestSchemas, responseSchemas } from "./schemas.ts";
  *
  * Aufgelöst wird nur, wenn genau die festgesetzte Steuer gezahlt ist. Vorher wäre der Rest nur eine Zahlung, die noch
  * fehlt. Die Konten kommen aus steuerKontierung, also dieselben, die eine Zahlung oder Erstattung für das Jahr nähme.
+ *
+ * Beginnen die Bücher mit einer Eröffnung, gilt dasselbe für die Steuern, die darin übernommen sind, unter dem letzten
+ * Jahr davor und für alle früheren zusammen. Was damals schon gezahlt war, steht in keiner Buchung hier; der Aufrufer nennt
+ * es laut Bescheid (paidBefore).
  */
 
 type Firma = Awaited<ReturnType<typeof loadCompany>>;
@@ -40,7 +44,12 @@ const restFelder = {
   rest: cents.describe(`Was offen ist: positiv von einer Rückstellung, negativ von einer Forderung auf Erstattung. ${CENTS}`),
 };
 
-export const taxRestSchema = z.object(restFelder).register(responseSchemas, { id: "FiscalYearTaxRest" });
+export const taxRestSchema = z
+  .object({
+    ...restFelder,
+    takenOver: z.boolean().describe("true: aus der Eröffnung, für year und alle Jahre davor zusammen; zum Auflösen gehört dann paidBefore"),
+  })
+  .register(responseSchemas, { id: "FiscalYearTaxRest" });
 
 export const taxRestSettledSchema = z
   .object({ settled: cents.describe(`Aufgelöster Betrag. ${CENTS}`), date: isoDate.describe("Tag der Buchung") })
@@ -51,6 +60,9 @@ export const taxRestSettleSchema = z
     ...restFelder,
     assessed: inCents(z.number().int().min(0)).describe(`Laut Bescheid festgesetzte Steuer, bei corporate samt Solidaritätszuschlag, ohne Zinsen. ${CENTS}`),
     assessedOn: isoDate.describe("Tag des Bescheids"),
+    paidBefore: inCents(z.number().int().min(0))
+      .optional()
+      .describe(`Nur bei takenOver, dort Pflicht: was davon vor Beginn der Bücher schon gezahlt oder einbehalten war, sonst 0. ${CENTS}`),
     person,
   })
   .strict()
@@ -98,8 +110,9 @@ async function offenerRest(tx: Tx, company: Firma, year: number, konten: Konten,
  * Was für die Steuer des Jahres gezahlt ist, abzüglich Erstattungen: alle Zuordnungen zu diesem Steuerjahr und dazu, was
  * im Jahr selbst anders gebucht ist. Rückstellung und Forderung vom Bilanzstichtag heben sich mit ihrem Gegenkonto auf,
  * ebenso ein Rest eines früheren Jahres, der an diesem Tag aufgelöst wurde.
+ * Mit `vorBeginn` sind es die Zuordnungen für das Jahr und alle davor; andere Buchungen gibt es aus dieser Zeit nicht.
  */
-async function gezahlteSteuer(tx: Tx, company: Firma, year: number, konten: Konten): Promise<number> {
+async function gezahlteSteuer(tx: Tx, company: Firma, year: number, konten: Konten, vorBeginn: boolean): Promise<number> {
   const { von, bis } = wirtschaftsjahrDerFirma(company, year);
   const e = schema.journalEntries;
   const l = schema.journalLines;
@@ -113,22 +126,26 @@ async function gezahlteSteuer(tx: Tx, company: Firma, year: number, konten: Kont
       and(
         eq(e.kontenrahmen, company.kontenrahmen),
         inArray(l.account, [...konten.laufend, ...konten.spaeter]),
-        or(eq(a.taxYear, year), and(isNull(a.taxYear), or(eq(e.date, bis), and(inArray(l.account, konten.laufend), between(e.date, von, bis))))),
+        vorBeginn
+          ? lte(a.taxYear, year)
+          : or(eq(a.taxYear, year), and(isNull(a.taxYear), or(eq(e.date, bis), and(inArray(l.account, konten.laufend), between(e.date, von, bis))))),
       ),
     );
   return summe?.betrag ?? 0;
 }
 
-/** Offene Reste aller abgeschlossenen Jahre, das älteste zuerst; auch solche, deren Bescheid noch aussteht */
+/** Offene Reste aus der Eröffnung und aller abgeschlossenen Jahre, das älteste zuerst; auch solche, deren Bescheid noch aussteht */
 export async function steuerreste(today: string): Promise<z.output<typeof taxRestSchema>[]> {
   const [company, geschlossen] = await Promise.all([loadCompany(), abgeschlossene()]);
   return db.transaction(async (tx) => {
+    const uebernommen = await uebernommenBis(tx);
+    const jahre = new Set(uebernommen === null ? geschlossen : [uebernommen, ...geschlossen]);
     const reste: z.output<typeof taxRestSchema>[] = [];
-    for (const year of [...geschlossen].sort((a, b) => a - b)) {
+    for (const year of [...jahre].sort((a, b) => a - b)) {
       for (const tax of steuer.options) {
         const konten = steuerkonten(company, year, tax);
         const rest = konten ? await offenerRest(tx, company, year, konten, today) : 0;
-        if (rest !== 0) reste.push({ year, tax, rest });
+        if (rest !== 0) reste.push({ year, tax, rest, takenOver: year === uebernommen });
       }
     }
     return reste;
@@ -146,23 +163,38 @@ function buchungstag(company: Firma, assessedOn: string, today: string, geschlos
   return wirtschaftsjahrDerFirma(company, jahr).bis;
 }
 
+/** Warum die Angabe zu früheren Zahlungen nicht passt; null, wenn sie genau dort steht, wo sie hingehört */
+function vorzahlungProblem(year: number, vorBeginn: boolean, paidBefore: number | undefined): string | null {
+  if (vorBeginn && paidBefore === undefined) {
+    return `Für die Jahre bis ${year} fehlt, was vor Beginn der Bücher schon gezahlt war. Diese Zahlungen stehen hier in keiner Buchung.`;
+  }
+  if (!vorBeginn && paidBefore !== undefined) return `Für ${year} steht jede Zahlung schon in den Büchern, frühere sind hier nicht anzugeben.`;
+  return null;
+}
+
 async function aufloesen(request: ApiRequest, auftrag: z.output<typeof taxRestSettleSchema>): Promise<ApiResult> {
-  const { year, tax, rest, assessed, assessedOn } = auftrag;
-  const [company, geschlossen] = await Promise.all([loadCompany(), abgeschlossene()]);
+  const { year, tax, rest, assessed, assessedOn, paidBefore } = auftrag;
+  const [company, geschlossen, uebernommen] = await Promise.all([loadCompany(), abgeschlossene(), db.transaction(uebernommenBis)]);
+  const vorBeginn = year === uebernommen;
   const konten = steuerkonten(company, year, tax);
-  if (!konten || !geschlossen.has(year)) return fail("unprocessable", `Für ${year} gibt es hier nichts aufzulösen, das Jahr ist nicht abgeschlossen.`);
+  if (!konten || !(vorBeginn || geschlossen.has(year))) {
+    return fail("unprocessable", `Für ${year} gibt es hier nichts aufzulösen, das Jahr ist nicht abgeschlossen.`);
+  }
+  const vorzahlung = vorzahlungProblem(year, vorBeginn, paidBefore);
+  if (vorzahlung) return fail("unprocessable", vorzahlung);
   const { offen, gezahlt } = await db.transaction(async (tx) => ({
     offen: await offenerRest(tx, company, year, konten, request.today),
-    gezahlt: await gezahlteSteuer(tx, company, year, konten),
+    gezahlt: (await gezahlteSteuer(tx, company, year, konten, vorBeginn)) + (paidBefore ?? 0),
   }));
   if (rest === 0 || offen !== rest) return fail("conflict", GEAENDERT);
   if (assessedOn <= wirtschaftsjahrDerFirma(company, year).bis || assessedOn > request.today) {
     return fail("unprocessable", `Der Bescheid für ${year} muss nach dem Ende dieses Jahres und spätestens heute ergangen sein.`);
   }
   if (gezahlt !== assessed) {
+    const zeitraum = vorBeginn ? `die Jahre bis ${year}` : `${year}`;
     return fail(
       "unprocessable",
-      `Laut Ihrer Angabe sind ${formatEuro(assessed)} festgesetzt, gezahlt sind für ${year} bisher ${formatEuro(gezahlt)}. ` +
+      `Laut Ihrer Angabe sind ${formatEuro(assessed)} festgesetzt, gezahlt sind für ${zeitraum} bisher ${formatEuro(gezahlt)}. ` +
         "Beides muss gleich sein, also jede Zahlung und Erstattung zugeordnet.",
     );
   }
@@ -210,12 +242,13 @@ export const TAX_REST_ROUTES: ApiRoute[] = [
     summary: "Rest einer Steuer nach dem Bescheid auflösen",
     description:
       "Löst auf, was von der Rückstellung oder Forderung eines abgeschlossenen Jahres übrig ist (taxRests in GET /wirtschaftsjahre), " +
-      "sobald genau die festgesetzte Steuer gezahlt ist. Gebucht wird heute, oder zum Bilanzstichtag des noch offenen Jahres, in dem der Bescheid kam.",
+      "sobald genau die festgesetzte Steuer gezahlt ist. Gebucht wird heute, oder zum Bilanzstichtag des noch offenen Jahres, in dem der Bescheid kam. " +
+      "Steuern aus der Eröffnung (takenOver) gelten für alle Jahre davor zusammen, assessed und paidBefore sind dann Summen.",
     requestBody: "FiscalYearTaxRestSettle",
     responses: { 200: { schema: "FiscalYearTaxRestSettled", description: "Aufgelöst" } },
     errors: {
       409: "Offen ist inzwischen ein anderer Betrag als in rest; nichts gebucht",
-      422: "Das Jahr ist nicht abgeschlossen, der Tag passt nicht, oder festgesetzte und gezahlte Steuer sind verschieden; nichts gebucht",
+      422: "Das Jahr ist nicht abgeschlossen, Tag oder paidBefore passen nicht, oder festgesetzte und gezahlte Steuer sind verschieden; nichts gebucht",
     },
     handler: settleHandler,
   },
