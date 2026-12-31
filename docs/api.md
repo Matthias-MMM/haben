@@ -163,7 +163,7 @@ Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofo
 | `bank:zuordnen` | dazu `POST /bankumsaetze/{id}/zuordnen`, `POST /bankumsaetze/{id}/ohne-beleg`, `POST /bankumsaetze/{id}/steuerzahlung`, `GET /zuordnungen/rechnungen`, `GET /zuordnungen/rechnungen/{id}`, `POST /zuordnungen/{id}/aufheben`, `GET /belege/{id}/stornovorschau` |
 | `bank:auszug` | `POST /kontoauszuege` |
 | `umsatzsteuer:vermerken` | `GET /voranmeldungen`, `POST /voranmeldungen/abgabe`, `GET /voranmeldungen/dauerfrist`, `POST /voranmeldungen/dauerfrist` |
-| `jahr:abschliessen` | `GET /wirtschaftsjahre`, `POST /wirtschaftsjahre/afa`, `POST /wirtschaftsjahre/steuerangaben`, `POST /wirtschaftsjahre/steuerrueckstellung`, `POST /wirtschaftsjahre/steuerforderung`, `POST /wirtschaftsjahre/steuerrueckstellung/stornieren`, `POST /wirtschaftsjahre/ruecklage`, `POST /wirtschaftsjahre/abschliessen` |
+| `jahr:abschliessen` | `GET /wirtschaftsjahre`, `POST /wirtschaftsjahre/afa`, `POST /wirtschaftsjahre/steuerangaben`, `POST /wirtschaftsjahre/steuerrueckstellung`, `POST /wirtschaftsjahre/steuerforderung`, `POST /wirtschaftsjahre/steuerrueckstellung/stornieren`, `POST /wirtschaftsjahre/ruecklage`, `POST /wirtschaftsjahre/abschliessen`, `POST /wirtschaftsjahre/steuerrest` |
 | `bank:importieren` | `GET /bankquellen`, `POST /bankimporte` |
 | `uebersicht:lesen` | `GET /uebersicht`, `GET /offene-posten` |
 | `webhooks:verwalten` | eigene [Webhooks](webhooks.md) anlegen, lesen, testen und löschen; jedes Ereignis braucht dazu sein Leserecht |

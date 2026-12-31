@@ -53,8 +53,34 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
     return { status: response.status, json: (await response.json()) as Record<string, unknown> };
   }
 
-  /** Entwurf über 1.190,00 € brutto */
-  async function entwurf(contactId: string) {
+  async function kunde(name: string) {
+    const { id } = await stammdaten.createContact(actor, {
+      kundennummer: "",
+      name,
+      strasse: "Hafenstraße 5",
+      plz: "20457",
+      ort: "Hamburg",
+      land: "DE",
+      email: "buchhaltung@kunde.example",
+      ustId: "",
+      iban: "",
+      leitwegId: "",
+      defaultFormat: null,
+    });
+    return id;
+  }
+
+  /** Ordnet einen ganzen Umsatz einer Rechnung zu und gibt ihn danach zurück */
+  async function zahlen(t: string, umsatz: string, invoiceId: string, betrag: number) {
+    const order = { invoiceId, amount: betrag, open: betrag, person: PERSON };
+    const { status, json } = await call(t, "POST", `/bankumsaetze/${umsatz}/zuordnen`, order);
+    expect(status, JSON.stringify(json)).toBe(200);
+    return umsaetze.bankTransactionSchema.parse(json);
+  }
+
+  /** Entwurf über 1.190,00 € brutto, mit Fahrt über 1.428,00 € */
+  async function entwurf(contactId: string, mitFahrt = false) {
+    const fahrt = { description: "Fahrt", quantity: 1000, unit: "Psch.", unitPrice: 20_000, taxRate: 1900 as const };
     const { id } = await rechnungen.createDraft(actor, {
       contactId,
       issueDate: "2026-09-01",
@@ -63,7 +89,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
       paymentTermDays: 14,
       format: "zugferd",
       note: "",
-      lines: [{ description: "Leistungen August", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }],
+      lines: [{ description: "Leistungen August", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }, ...(mitFahrt ? [fahrt] : [])],
     });
     return id as string;
   }
@@ -98,21 +124,9 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
   });
 
   it("nennt nach jeder Zahlung den Rest, eine bezahlte nur noch einzeln und nach dem Aufheben wieder", async () => {
-    const kunde = await stammdaten.createContact(actor, {
-      kundennummer: "",
-      name: "Beispiel Kunde GmbH",
-      strasse: "Hafenstraße 5",
-      plz: "20457",
-      ort: "Hamburg",
-      land: "DE",
-      email: "buchhaltung@kunde.example",
-      ustId: "",
-      iban: "",
-      leitwegId: "",
-      defaultFormat: null,
-    });
-    const nurEntwurf = await entwurf(kunde.id);
-    const invoiceId = (await rechnungen.finalizeInvoice(actor, await entwurf(kunde.id), kleinunternehmerStand)).id as string;
+    const kundeId = await kunde("Beispiel Kunde GmbH");
+    const nurEntwurf = await entwurf(kundeId);
+    const invoiceId = (await rechnungen.finalizeInvoice(actor, await entwurf(kundeId), kleinunternehmerStand)).id as string;
     const [zeile] = await sql`select number from invoices where id = ${invoiceId}`;
     const t = await token();
     const liste = async () => (await call(t, "GET", "/zuordnungen/rechnungen")).json;
@@ -122,7 +136,9 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
       number: zeile!.number as string,
       customer: "Beispiel Kunde GmbH",
       issueDate: "2026-09-01",
+      correction: false,
       open,
+      reducedBy: 0,
     });
 
     // toEqual auf der rohen Antwort: kein weiteres Feld, etwa Anschrift oder Positionen, und kein Entwurf
@@ -139,16 +155,10 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
       null,
     );
     const [erster, zweiter] = (await sql`select id from bank_transactions order by booking_date`).map((r) => r.id as string);
-    const zahlen = async (umsatz: string, betrag: number) => {
-      const order = { invoiceId, amount: betrag, open: betrag, person: PERSON };
-      const { status, json } = await call(t, "POST", `/bankumsaetze/${umsatz}/zuordnen`, order);
-      expect(status, JSON.stringify(json)).toBe(200);
-      return umsaetze.bankTransactionSchema.parse(json);
-    };
 
-    await zahlen(erster!, 59_000);
+    await zahlen(t, erster!, invoiceId, 59_000);
     expect(await liste()).toEqual({ data: [erwartet(60_000)], total: 1 });
-    const bezahlt = await zahlen(zweiter!, 60_000);
+    const bezahlt = await zahlen(t, zweiter!, invoiceId, 60_000);
     expect(bezahlt).toMatchObject({ open: 0, allocations: [{ invoiceId, amount: 60_000 }] });
     expect(await liste()).toEqual({ data: [], total: 0 });
     expect(await einzeln(invoiceId)).toEqual({ status: 200, json: erwartet(0) });
@@ -156,5 +166,60 @@ describe.skipIf(!testDatabaseUrl)("Offene Rechnungen für Geldeingänge über di
     const zurueck = await call(t, "POST", `/zuordnungen/${bezahlt.allocations[0]!.id}/aufheben`, { person: PERSON });
     expect(zurueck.status, JSON.stringify(zurueck.json)).toBe(200);
     expect(await liste()).toEqual({ data: [erwartet(60_000)], total: 1 });
+  });
+
+  it("zieht eine offene Korrektur ab und verrechnet sie mit der Zahlung über den Rest, auch nach dem Aufheben", async () => {
+    const festschreiben = async (id: string) => (await rechnungen.finalizeInvoice(actor, id, kleinunternehmerStand)).id as string;
+    const invoiceId = await festschreiben(await entwurf(await kunde("Zweiter Kunde GmbH"), true));
+    const [fahrt] = await sql`select id from invoice_lines where invoice_id = ${invoiceId} order by position desc limit 1`;
+    // createCorrection liest von einer Auswahl nach Positionen nur die Kennungen
+    const auswahl = { lineIds: [fahrt!.id as string] } as unknown as import("../rechnungen/index.ts").CorrectionSelection;
+    const korrektur = await rechnungen.createCorrection(actor, invoiceId, "2026-09-05", auswahl);
+    const korrekturId = await festschreiben(korrektur.id as string);
+
+    const t = await token();
+    const einzeln = async (id: string) => (await call(t, "GET", `/zuordnungen/rechnungen/${id}`)).json;
+    const zeile = async () => {
+      const { json } = await call(t, "GET", "/zuordnungen/rechnungen");
+      const { data } = zuordnen.payableInvoiceListSchema.parse(json);
+      expect(data.map(({ id }) => id)).not.toContain(korrekturId);
+      return data.find(({ id }) => id === invoiceId);
+    };
+    expect(await zeile()).toMatchObject({ correction: false, open: 119_000, reducedBy: 23_800 });
+    expect(await einzeln(invoiceId)).toMatchObject({ correction: false, open: 119_000, reducedBy: 23_800 });
+    expect(await einzeln(korrekturId)).toMatchObject({ correction: true, open: -23_800, reducedBy: 0 });
+
+    await bank.importStatement(
+      actor,
+      dkbCsv([
+        ["25.09.26", "Zweiter Kunde GmbH", "Teil 3", "400,00"],
+        ["28.09.26", "Zweiter Kunde GmbH", "Teil 4", "790,00"],
+        ["29.09.26", "Zweiter Kunde GmbH", "Teil 5", "800,00"],
+      ]),
+      null,
+    );
+    const umsatz = async (zweck: string) => (await sql`select id from bank_transactions where purpose = ${zweck}`)[0]!.id as string;
+
+    // Ein Teil geht allein auf die Rechnung
+    const teil = await zahlen(t, await umsatz("Teil 3"), invoiceId, 40_000);
+    expect(teil.allocations.map((a) => [a.invoiceId, a.amount])).toEqual([[invoiceId, 40_000]]);
+    expect(await zeile()).toMatchObject({ open: 79_000, reducedBy: 23_800 });
+
+    // Vom größeren Umsatz bliebe ein Teil offen, eine Aufteilung muss ihn aber ganz verbrauchen
+    const zuGross = { invoiceId, amount: 79_000, open: 80_000, person: PERSON };
+    expect((await call(t, "POST", `/bankumsaetze/${await umsatz("Teil 5")}/zuordnen`, zuGross)).status).toBe(422);
+    expect(await zeile()).toMatchObject({ open: 79_000, reducedBy: 23_800 });
+
+    for (const _ of ["zuerst", "nach dem Aufheben"]) {
+      const rest = await zahlen(t, await umsatz("Teil 4"), invoiceId, 79_000);
+      expect(rest.open).toBe(0);
+      expect(Object.fromEntries(rest.allocations.map((a) => [a.invoiceId, a.amount]))).toEqual({ [invoiceId]: 102_800, [korrekturId]: -23_800 });
+      expect(await zeile()).toBeUndefined();
+      expect(await einzeln(invoiceId)).toMatchObject({ open: 0, reducedBy: 0 });
+      expect(await einzeln(korrekturId)).toMatchObject({ correction: true, open: 0 });
+      const zurueck = await call(t, "POST", `/zuordnungen/${rest.allocations[0]!.id}/aufheben`, { person: PERSON });
+      expect(zurueck.json, JSON.stringify(zurueck.json)).toMatchObject({ open: 79_000, allocations: [] });
+      expect(await zeile()).toMatchObject({ open: 79_000, reducedBy: 23_800 });
+    }
   });
 });

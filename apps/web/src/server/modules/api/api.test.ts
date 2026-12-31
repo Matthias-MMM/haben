@@ -1200,6 +1200,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/wirtschaftsjahre/ruecklage",
         "/wirtschaftsjahre/steuerangaben",
         "/wirtschaftsjahre/steuerforderung",
+        "/wirtschaftsjahre/steuerrest",
         "/wirtschaftsjahre/steuerrueckstellung",
         "/wirtschaftsjahre/steuerrueckstellung/stornieren",
         "/zuordnungen/rechnungen",

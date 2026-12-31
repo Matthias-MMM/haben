@@ -76,6 +76,10 @@ function tilgeForderung(lines: PostingLine[], konto: string, forderung: string, 
     .filter((line) => line.debit !== 0 || line.credit !== 0);
 }
 
+/** Zusatz von JuristaLabs: Beginn des Textes, an dem eine Auflösung nach dem Steuerbescheid zu erkennen ist (api/steuerrest.ts) */
+const STEUERREST = "Steuerrest ";
+export const steuerrestText = (jahr: number): string => `${STEUERREST}${jahr}:`;
+
 /**
  * Was von der Rückstellung für das Bezugsjahr noch offen ist: zum Schluss seines Wirtschaftsjahres gebildet (#2880) (Haben − Soll auf dem
  * Rückstellungskonto in Buchungen dieses Tages außer Zahlungen, so bucht der Jahresabschluss die Rückstellung) abzüglich
@@ -84,7 +88,7 @@ function tilgeForderung(lines: PostingLine[], konto: string, forderung: string, 
  * Zusatz von JuristaLabs: Mit `forderung` gilt dasselbe für eine Forderung, die im Soll steht. In den Saldo zählen
  * alle Zuordnungen für dieses Jahr, auch die Gegenbuchung einer aufgehobenen, die ein späteres Datum trägt.
  */
-async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, datum: string, kontenrahmen: Kontenrahmen, forderung = false): Promise<Cents> {
+export async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, datum: string, kontenrahmen: Kontenrahmen, forderung = false): Promise<Cents> {
   await sperreSteuerrueckstellung(tx);
   const stichtag = wirtschaftsjahrDerFirma(await loadCompany(tx), jahr).bis;
   const l = schema.journalLines;
@@ -96,7 +100,7 @@ async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, datum: s
     .select({ betrag: haben })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
-    .where(and(konten, eq(e.date, stichtag), ne(e.sourceType, "allocation")));
+    .where(and(konten, eq(e.date, stichtag), ne(e.sourceType, "allocation"), sql`not starts_with(${e.description}, ${STEUERREST})`));
   // Verbraucht: Zahlungen für das Jahr samt Gegenbuchungen aufgehobener Zuordnungen (die Gegenzeile trägt dasselbe Jahr)
   const [verbraucht] = await tx
     .select({ betrag: haben })
@@ -110,7 +114,14 @@ async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, datum: s
     .innerJoin(e, eq(e.id, l.entryId))
     .leftJoin(schema.allocations, and(eq(e.sourceType, "allocation"), eq(e.sourceId, schema.allocations.id)))
     .where(and(konten, or(lte(e.date, datum), eq(schema.allocations.taxYear, jahr))));
-  return Math.max(0, Math.min((gebildet?.betrag ?? 0) + (verbraucht?.betrag ?? 0), saldo?.betrag ?? 0));
+  // Zusatz von JuristaLabs: was nach dem Bescheid für dieses Jahr aufgelöst ist
+  const [aufgeloest] = await tx
+    .select({ betrag: haben })
+    .from(l)
+    .innerJoin(e, eq(e.id, l.entryId))
+    .where(and(konten, eq(e.sourceType, "manuell"), sql`starts_with(${e.description}, ${steuerrestText(jahr)})`));
+  const uebrig = (gebildet?.betrag ?? 0) + (verbraucht?.betrag ?? 0) + (aufgeloest?.betrag ?? 0);
+  return Math.max(0, Math.min(uebrig, saldo?.betrag ?? 0));
 }
 
 export interface Steuerbuchung {

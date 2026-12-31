@@ -70,3 +70,18 @@ Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Proj
 - `GET /zuordnungen/rechnungen` nennt festgeschriebene eigene Rechnungen mit offenem Betrag, nur mit Nummer, Kunde, Tag und Betrag, höchstens 500. `GET /zuordnungen/rechnungen/{id}` nennt eine davon, auch wenn sie bezahlt ist.
 - Beide verlangen das Recht `bank:zuordnen`. Es liest damit mehr als bis Image 4, eine ganze Rechnung aber weiter nicht.
 - Neue Dateien unter `apps/web/src/server/modules/api/`: `rechnungen-uebernehmen.ts`, `rechnungen-uebernehmen-buchen.ts`, ihre Tests, `rechnungen-umsatzgrenze.test.ts` und `bank-rechnungen.test.ts`.
+
+## Gekürzte Rechnungen (Image 0.20.0-jurista.6, 31.12.2026)
+
+- `GET /zuordnungen/rechnungen` zieht offene Korrekturen vom offenen Betrag ab und nennt sie als `reducedBy`. Bis Image 5 stand dort der volle Betrag.
+- `GET /zuordnungen/rechnungen/{id}` nennt auch eine Korrektur, zu erkennen an `correction`.
+- `POST /bankumsaetze/{id}/zuordnen` verrechnet offene Korrekturen mit, wenn der Betrag genau dem gekürzten entspricht. Rechnung und Korrekturen stehen dann als mehrere Einträge in `allocations` und lassen sich nur zusammen aufheben.
+- Die Rechnungsliste und der Bankabgleich der Oberfläche bleiben wie im Original.
+
+## Rest nach dem Steuerbescheid (Image 0.20.0-jurista.6, 31.12.2026)
+
+- `GET /wirtschaftsjahre` nennt unter `taxRests`, was von Steuerrückstellung oder Steuerforderung abgeschlossener Jahre noch offen ist.
+- `POST /wirtschaftsjahre/steuerrest` löst einen solchen Rest auf, mit dem Recht `jahr:abschliessen`. Der Aufruf bucht erst, wenn genau die festgesetzte Steuer gezahlt ist.
+- Gebucht wird auf die Konten, die das Original für Nachzahlungen und Erstattungen früherer Jahre nutzt.
+- Was aufgelöst ist, zählt in `steuerzahlung.ts` nicht mehr als offen, auch im Bankabgleich der Oberfläche.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `steuerrest.ts` und `steuerrest.test.ts`.

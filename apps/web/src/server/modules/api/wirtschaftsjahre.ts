@@ -22,6 +22,7 @@ import { fail, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { akteur, person } from "./person.ts";
 import type { ApiRoute } from "./routes.ts";
 import { CENTS, isoDate, requestSchemas, responseSchemas } from "./schemas.ts";
+import { abgeschlossene, steuerreste, taxRestSchema } from "./steuerrest.ts";
 
 /*
  * Zusatz von JuristaLabs, nicht Teil des Originals: ein abgelaufenes Wirtschaftsjahr in einzelnen Schritten abschließen,
@@ -106,7 +107,10 @@ const jahrFelder = {
 };
 
 export const fiscalYearsSchema = z
-  .object({ data: z.array(z.object(jahrFelder)).describe("Abgelaufene Jahre mit Bilanz, die nicht abgeschlossen sind, das älteste zuerst") })
+  .object({
+    data: z.array(z.object(jahrFelder)).describe("Abgelaufene Jahre mit Bilanz, die nicht abgeschlossen sind, das älteste zuerst"),
+    taxRests: z.array(taxRestSchema).describe("Was von den Steuern abgeschlossener Jahre noch zurückgestellt oder gefordert ist, das älteste zuerst"),
+  })
   .register(responseSchemas, { id: "FiscalYears" });
 
 export const fiscalYearSchema = z.object(jahrFelder).register(responseSchemas, { id: "FiscalYear" });
@@ -156,11 +160,6 @@ async function marke(year: number, q: Db | Tx = db): Promise<string> {
   return createHash("sha256")
     .update([year, buecher?.entries, buecher?.digest, JSON.stringify(angaben)].join("|"))
     .digest("hex");
-}
-
-async function abgeschlossene(): Promise<Set<number>> {
-  const zeilen = await db.select({ year: schema.yearClosings.year }).from(schema.yearClosings);
-  return new Set(zeilen.map((zeile) => zeile.year));
 }
 
 /** Abgelaufene Wirtschaftsjahre mit Bilanz ab der ersten Buchung, die nicht abgeschlossen sind, das älteste zuerst */
@@ -398,7 +397,7 @@ async function neuerStand(request: ApiRequest, year: number): Promise<ApiResult>
 async function listHandler(request: ApiRequest): Promise<ApiResult> {
   const data: Jahr[] = [];
   for (const year of await offeneJahre(request.today)) data.push(await beschreibe(year, request.today));
-  return ok({ data } satisfies z.output<typeof fiscalYearsSchema>);
+  return ok({ data, taxRests: await steuerreste(request.today) } satisfies z.output<typeof fiscalYearsSchema>);
 }
 
 async function depreciationHandler(request: ApiRequest): Promise<ApiResult> {
