@@ -155,3 +155,14 @@ Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Proj
 - Grenze: Teilweise bezahlte Rechnungen, Gutschriften, fremde Währung und § 13b UStG gehen auf diesem Weg nicht.
 - Geändert ist dafür `apps/web/src/server/modules/api/belege-bearbeiten.ts`.
 - Neue Dateien unter `apps/web/src/server/modules/api/`: `alte-belege.ts` und `alte-belege.test.ts`.
+
+## Verspätete Rechnungen (Image 0.20.0-jurista.10, 01.01.2027)
+
+- `POST /belege/{id}/eingang` bucht eine Rechnung am Tag ihres Eingangs, wenn sich an ihrem üblichen Tag nichts mehr buchen lässt: Das Jahr ist abgeschlossen, oder die Bücher beginnen erst danach. Das Original lehnt sie ab.
+- `GET /belege/{id}/eingang` nennt den Grund der Sperre und die Buchung, wenn die Rechnung heute einginge.
+- Beide verlangen das Recht `belege:buchen`. Das Belegdatum bleibt, eine Notiz am Beleg nennt den Eingang.
+- Ob die Leistung schon ausgeführt ist, richtet sich dabei nach dem Tag des Eingangs.
+- `GET /belege/{id}/buchungsvorschau` nennt diesen Weg in `hint`, wenn der übliche Tag gesperrt ist.
+- Grenze: Bar oder privat bezahlte Rechnungen, Anlagen, Gutschriften, fremde Währung, Einfuhrumsatzsteuer und § 13b UStG gehen auf diesem Weg nicht.
+- Geändert sind dafür `beleg-buchen.ts`, `beleg-freigabe.ts`, `beleg-gesellschafter.ts` und `buchungsvorschau.ts` unter `apps/web/src/server/modules/belege/`.
+- Neue Dateien: `belege/verspaetet.ts`, `api/spaete-belege.ts` und `api/spaete-belege.test.ts` unter `apps/web/src/server/modules/`.

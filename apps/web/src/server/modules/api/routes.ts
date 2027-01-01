@@ -15,6 +15,7 @@ import { IST_KOSTEN_ROUTE } from "./ist-kosten.ts";
 import { DOCUMENT_EDIT_ROUTES } from "./belege-bearbeiten.ts";
 import { DOCUMENT_CANCELLATION_ROUTES } from "./belege-stornieren.ts";
 import { OLD_BILL_ROUTES } from "./alte-belege.ts";
+import { LATE_BILL_ROUTES } from "./spaete-belege.ts";
 import { DOCUMENT_FILE_ROUTES } from "./belege-datei.ts";
 import { UPLOAD_LIMIT, type Handler } from "./http.ts";
 import { createDocumentHandler, getDocumentHandler, listDocumentsHandler } from "./documents.ts";
@@ -350,6 +351,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...DOCUMENT_EDIT_ROUTES,
   ...DOCUMENT_CANCELLATION_ROUTES,
   ...OLD_BILL_ROUTES,
+  ...LATE_BILL_ROUTES,
   ...ASSET_ROUTES,
   IST_KOSTEN_ROUTE,
   {

@@ -15,6 +15,7 @@ import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
 import { resolveRate } from "./kurs.ts";
 import type { Document, DocumentAmount } from "./documents.ts";
 import { type Belegposition, belegKategorie } from "./positionen.ts";
+import { amTagDesEingangs, pruefeEingang } from "./verspaetet.ts";
 import { VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts";
 import { KEINE_ANLAGE, mitVorhandenenAnlagen } from "./vorhandene-anlagen.ts";
 
@@ -48,7 +49,7 @@ type Gespeichert = { amounts: DocumentAmount[]; positionen: Belegposition[] };
 const kursAmBeleg = ({ exchangeRate, exchangeRateSource, exchangeRateDate }: Document) => ({ exchangeRate, exchangeRateSource, exchangeRateDate });
 
 /** Mit `gespeichert` (REST-API) zum gespeicherten Beleg statt zum Formular, das Haben beim Speichern neu auf den Cent verteilt */
-export async function buchungsvorschau(id: string, input: DocumentInput, gespeichert?: Gespeichert): Promise<Buchungsvorschau> {
+export async function buchungsvorschau(id: string, input: DocumentInput, gespeichert?: Gespeichert, eingang?: string): Promise<Buchungsvorschau> {
   const parsed = documentInputSchema.safeParse(input);
   if (!parsed.success) return { problem: parsed.error.issues[0]?.message ?? "Die Angaben lassen sich so nicht buchen." };
   try {
@@ -101,7 +102,8 @@ export async function buchungsvorschau(id: string, input: DocumentInput, gespeic
           ...totalsOf(amounts, fields.reverseCharge),
         };
         const firma = await openBooks(tx);
-        const tag = await belegBuchungstagIn(tx, doc, firma);
+        // Zusatz von JuristaLabs: wie beim Buchen am Tag des Eingangs
+        const tag = eingang === undefined ? await belegBuchungstagIn(tx, doc, firma) : await pruefeEingang(tx, doc, positionen, firma, eingang);
         // Was das Buchen ablehnt, nennt die Vorschau als Grund; in derselben Reihenfolge wie bookDocumentIn
         const satzzeilen = amounts.map((a) => ({ ...a, id: "", documentId: id, vorsteuerAnteil: a.vorsteuerAnteil ?? null }));
         const betriebe = await betriebeDerPositionen(tx, positionen, firma);
@@ -109,7 +111,10 @@ export async function buchungsvorschau(id: string, input: DocumentInput, gespeic
         const { wirksameBetraege } = wirksameVorsteuer(beimBezug, doc, satzzeilen, positionen, betriebe);
         await pruefeBuchungsreife(tx, doc, satzzeilen, positionen, beimBezug, wirksameBetraege, tag, false, betriebe);
         const buchungstag = tag!;
-        const { lines, wieBank } = await belegbuchungPlanen(tx, doc, amounts, positionen, beimBezug, buchungstag, { sperren: false, betriebe });
+        const { lines, wieBank } = await belegbuchungPlanen(tx, amTagDesEingangs(doc, eingang), amounts, positionen, beimBezug, buchungstag, {
+          sperren: false,
+          betriebe,
+        });
         const problem = (await datumGesperrt(tx, firma, buchungstag)) ?? datevKostenstellenProblem(firma, { date: buchungstag, description: "", lines });
         if (problem) return { problem };
         const buchungen: VorschauBuchung[] = [{ datum: buchungstag, art: "beleg", zeilen: await vorschauZeilen(tx, firma, buchungstag, "document", lines) }];

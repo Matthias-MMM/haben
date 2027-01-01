@@ -86,7 +86,8 @@ async function gesellschafterFehlt(tx: Tx, doc: Document, gewaehlt: number | und
 const nochNichtBereit = (hinweise: readonly FreigabeHinweis[]) => `Noch nicht bereit: ${hinweise.map((h) => h.message).join(" ")}`;
 
 export type BuchenErgebnis = { ok: true; gebucht: boolean } | FreigabeAblehnung;
-type BuchenOptionen = { gbrPartnerNumber?: number; dubletteBestaetigt?: boolean };
+// eingang ist ein Zusatz von JuristaLabs, siehe verspaetet.ts
+type BuchenOptionen = { gbrPartnerNumber?: number; dubletteBestaetigt?: boolean; eingang?: string };
 
 /**
  * Ob der gebuchte oder wartende Stand aus der Freigabe genau dieser Version stammt: Die Zeile im Änderungsprotokoll, die
@@ -196,7 +197,7 @@ interface VorschauStand {
 }
 
 /** „So wird gebucht“ zum gespeicherten Stand, mit der Version und möglichen Dubletten, auf die sich die Vorschau bezieht; null ohne Beleg */
-export async function belegBuchungsvorschau(id: string): Promise<(VorschauStand & Buchungsvorschau) | null> {
+export async function belegBuchungsvorschau(id: string, eingang?: string): Promise<(VorschauStand & Buchungsvorschau) | null> {
   const geladen = await getDocument(id);
   if (!geladen) return null;
   const { document: doc, amounts, positionen } = geladen;
@@ -212,5 +213,5 @@ export async function belegBuchungsvorschau(id: string): Promise<(VorschauStand 
   // Bei einer Vorlagegrundlage nennt buchungsvorschau den Grund, nicht Hinweise zu Beträgen
   const hinweise = doc.abgelegtAm || (await inVorlageLautKi(id)) ? [] : await formularPruefung(db, doc);
   if (hinweise.length > 0) return { ...stand, problem: nochNichtBereit(hinweise) };
-  return { ...stand, ...(await buchungsvorschau(id, eingabeAusStand(doc, amounts, positionen), { amounts, positionen })) };
+  return { ...stand, ...(await buchungsvorschau(id, eingabeAusStand(doc, amounts, positionen), { amounts, positionen }, eingang)) };
 }

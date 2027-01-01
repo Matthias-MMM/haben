@@ -3,6 +3,7 @@ import { belegBuchungsvorschau, belegMitVersionAendern, belegMitVersionBuchen, t
 import { hasScope } from "../mcp/index.ts";
 import { mitWarnungVorDoppeltem } from "./alte-belege.ts";
 import { documentBody } from "./documents.ts";
+import { wegFuerSpaete } from "./spaete-belege.ts";
 import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import type { ApiRoute } from "./routes.ts";
 import { type documentBookingPreviewSchema, documentBookSchema, type documentBookedSchema, documentPatchSchema } from "./belege-bearbeiten-schemas.ts";
@@ -71,7 +72,7 @@ async function previewDocumentHandler(request: ApiRequest): Promise<ApiResult> {
       problem: vorschau.problem,
       chartOfAccounts: null,
       entries: [],
-      hint: await mitWarnungVorDoppeltem(request.params.id!, null),
+      hint: await mitWarnungVorDoppeltem(request.params.id!, await wegFuerSpaete(request.params.id!)),
     } satisfies Vorschau);
   return ok({
     ...kopf,

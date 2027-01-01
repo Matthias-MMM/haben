@@ -151,7 +151,7 @@ Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofo
 | `belege:anlegen` | dazu `POST /belege` |
 | `belege:dateien` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/datei` |
 | `belege:bearbeiten` | Lesen wie `belege:lesen`, dazu `PATCH /belege/{id}` |
-| `belege:buchen` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/buchungsvorschau`, `POST /belege/{id}/buchen`, `POST /belege/{id}/uebernehmen` |
+| `belege:buchen` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/buchungsvorschau`, `POST /belege/{id}/buchen`, `POST /belege/{id}/uebernehmen`, `GET /belege/{id}/eingang`, `POST /belege/{id}/eingang` |
 | `belege:stornieren` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/stornovorschau`, `POST /belege/{id}/stornieren`, `POST /belege/{id}/neu-erfassen` |
 | `anlagen:lesen` | `GET /anlagen`, `GET /anlagen/{id}` |
 | `ist-kosten:lesen` | `GET /ist-kosten` ([gebuchte Ist-Kosten](api-leistungen.md#gebuchte-ist-kosten)) |

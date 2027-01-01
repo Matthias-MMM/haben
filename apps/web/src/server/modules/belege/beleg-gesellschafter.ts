@@ -6,6 +6,8 @@ import type { Belegposition } from "./positionen.ts";
 
 /** Wie gebucht wird: in der GbR der Gesellschafter einer Privateinlage oder eines Privatanteils (#2540) */
 export interface BelegBuchenOptionen {
+  /** Zusatz von JuristaLabs: Tag, an dem ein verspäteter Beleg einging; gebucht wird an ihm (verspaetet.ts) */
+  eingang?: string;
   gbrPartnerNumber?: number;
   /** Stand, den die Seite des Belegs zeigt (lockOpen); ohne ihn gilt der gespeicherte, etwa bei Dauerbelegen */
   version?: string;

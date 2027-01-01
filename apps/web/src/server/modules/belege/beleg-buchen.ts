@@ -14,6 +14,7 @@ import { belegZahlungBuchen, belegZahlungstag, zahlungGetrennt } from "./belegza
 import { pruefeBuchungsreife } from "./buchungsreife.ts";
 import { kursAusstehend } from "./kurs.ts";
 import { loadPositionen } from "./positionen.ts";
+import { amTagDesEingangs, eingangsvermerk, pruefeEingang } from "./verspaetet.ts";
 import { mitVorhandenenAnlagen } from "./vorhandene-anlagen.ts";
 
 /** Wie bookDocument, in einer laufenden Transaktion; etwa zusammen mit der Zuordnung im Bankabgleich */
@@ -31,7 +32,9 @@ export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOp
   const firma = await firmaDesBelegs(tx, company, doc);
   const { vorsteuerAnteil, wirksameBetraege, vorsteuerAbzug, anteile } = wirksameVorsteuer(firma, doc, amounts, positionen, betriebe);
   // Vor der Prüfung, die die Anlage an diesem Tag prüft; ohne Belegdatum lehnt die Prüfung ab
-  const tag = await belegBuchungstagIn(tx, doc, company);
+  // Zusatz von JuristaLabs: ein verspäteter Beleg am Tag seines Eingangs
+  const { eingang } = optionen;
+  const tag = eingang === undefined ? await belegBuchungstagIn(tx, doc, company) : await pruefeEingang(tx, doc, positionen, company, eingang);
   // Kurs des Monats noch nicht veröffentlicht: Alles andere muss passen, dann wartet der Beleg und applyPublishedRates
   // bucht ihn mit dem Kurs, sobald er da ist. Jede Änderung am Beleg nimmt das zurück (updateDocumentIn)
   const kursMonat = kursAusstehend(doc, company.tageskurs);
@@ -55,7 +58,7 @@ export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOp
   // Bar oder privat bezahlt und früher gebucht (#2147) oder privat mit „Bezahlt am“ (#3625): der Beleg gegen
   // Verbindlichkeiten, die Zahlung zum Tag der Zahlung; dann parkt er wie über die Bank bezahlt, die Zahlung gibt den
   // Rest der Steuer nach § 13b frei (#2182)
-  const { lines, getrennt, wieBank } = await belegbuchungPlanen(tx, doc, amounts, positionen, firma, buchungstag, { betriebe });
+  const { lines, getrennt, wieBank } = await belegbuchungPlanen(tx, amTagDesEingangs(doc, eingang), amounts, positionen, firma, buchungstag, { betriebe });
   const gesellschafter = await belegGesellschafter(tx, company, lines, getrennt && doc.payment === "privat", optionen.gbrPartnerNumber);
   const entryId = await bucheBelegzeilen(tx, company, {
     date: buchungstag,
@@ -93,6 +96,7 @@ export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOp
     .update(schema.documents)
     .set({
       status: "gebucht",
+      ...eingangsvermerk(doc, eingang),
       asset: doc.asset,
       furtherAssets: doc.furtherAssets,
       gbrPartnerNumber: null,
