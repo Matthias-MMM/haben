@@ -4,6 +4,7 @@ import { loadFile } from "../../storage.ts";
 import { wartendeAusgangsrechnungen, type OutgoingRow } from "../belege/index.ts";
 import { foreignDeliveryCheck } from "../rechnungen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
+import { eroeffnetAm } from "./alte-rechnungen.ts";
 import { ok, type ApiResult } from "./http.ts";
 import type { ApiRoute } from "./routes.ts";
 import { CENTS, responseSchemas, timestamp } from "./schemas.ts";
@@ -56,6 +57,12 @@ export const waitingInvoicesSchema = z
   .object({
     data: z.array(waitingInvoiceSchema).describe(`Die ältesten zuerst, höchstens ${WARTENDE_HOECHSTENS}`),
     total: z.number().int().describe("Alle wartenden"),
+    booksBegin: z.iso
+      .date()
+      .nullable()
+      .describe(
+        "Erster Tag der Bücher, wenn sie mit einer Eröffnung aus einer Datei beginnen, sonst null. Eine ältere Rechnung legt Haben an, ohne sie zu buchen",
+      ),
   })
   .register(responseSchemas, { id: "WaitingInvoices" });
 
@@ -123,7 +130,7 @@ async function waitingHandler(): Promise<ApiResult> {
   const data: Out[] = [];
   // Nacheinander: Jede Datei darf bis zu 20 MB groß sein
   for (const row of rows.slice(0, WARTENDE_HOECHSTENS)) data.push(await waitingOut(row, kleinunternehmer));
-  return ok({ data, total: rows.length });
+  return ok({ data, total: rows.length, booksBegin: await eroeffnetAm() });
 }
 
 export const INVOICE_ADOPTION_ROUTES: ApiRoute[] = [

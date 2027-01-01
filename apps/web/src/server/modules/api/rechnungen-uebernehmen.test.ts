@@ -65,7 +65,7 @@ describe.skipIf(!testDatabaseUrl)("Wartende Ausgangsrechnungen über die REST-AP
 
   it("nennt eine eingelieferte Rechnung mit ihren Angaben, bis sie verworfen ist", async () => {
     const rufen = await aufrufer(["rechnungen:extern", "rechnungen:uebernehmen"]);
-    expect(await wartende(rufen)).toEqual({ data: [], total: 0 });
+    expect(await wartende(rufen)).toEqual({ data: [], total: 0, booksBegin: null });
     const eingeliefert = await rufen("POST", formular("Rechnung März 2026-17.pdf", ANGABEN));
     expect(eingeliefert.status, JSON.stringify(eingeliefert.json)).toBe(201);
     const id = eingeliefert.json.id as string;
@@ -94,7 +94,7 @@ describe.skipIf(!testDatabaseUrl)("Wartende Ausgangsrechnungen über die REST-AP
     expect(data[0]!.hinweise).toHaveLength(1);
 
     await sql`update inbox_outgoing set status = 'verworfen' where id = ${id}`;
-    expect(await wartende(rufen)).toEqual({ data: [], total: 0 });
+    expect(await wartende(rufen)).toEqual({ data: [], total: 0, booksBegin: null });
   });
 
   it.each(["application/pdf", "application/octet-stream"])("lässt ohne Angaben alles leer, was niemand weiß (%s)", async (type) => {

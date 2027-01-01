@@ -2,7 +2,7 @@ import { ACCOUNTS, formatEuro, inCents, type Kontenrahmen } from "@haben/core";
 import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { db, schema } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { allocateForApi, umsatzMitStand } from "../bank/index.ts";
 import { createManualEntry, reverseManualEntry } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -31,7 +31,7 @@ import { CENTS, isoDate, requestSchemas } from "./schemas.ts";
 const cents = inCents(z.number().int());
 const GEAENDERT = "Der offene Betrag des Umsatzes oder das Stammkapital hat sich geändert. Lies den Umsatz neu; gebucht wurde nichts.";
 
-const KAPITAL: Record<Kontenrahmen, string> = { SKR03: "0800", SKR04: "2900" };
+export const KAPITAL: Record<Kontenrahmen, string> = { SKR03: "0800", SKR04: "2900" };
 const GESELLSCHAFTER: Record<Kontenrahmen, string> = {
   SKR03: ACCOUNTS.SKR03.gesellschafter,
   SKR04: ACCOUNTS.SKR04.gesellschafter,
@@ -59,11 +59,11 @@ function aufKonto(konten: Record<Kontenrahmen, string>) {
 }
 
 /** Saldo über alle Jahre oder bis zu einem Tag, im Haben positiv */
-async function saldo(konten: Record<Kontenrahmen, string>, bis?: string): Promise<number> {
+async function saldo(konten: Record<Kontenrahmen, string>, bis?: string, q: Db | Tx = db): Promise<number> {
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const betrag = sql<number>`coalesce(sum(${l.credit} - ${l.debit}), 0)`.mapWith(Number);
-  const [zeile] = await db
+  const [zeile] = await q
     .select({ betrag })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
@@ -71,9 +71,9 @@ async function saldo(konten: Record<Kontenrahmen, string>, bis?: string): Promis
   return zeile?.betrag ?? 0;
 }
 
-/** Stammkapital, das an diesem Tag in den Büchern steht; danach fragt der Jahresabschluss */
-export async function stammkapitalBis(tag: string): Promise<number> {
-  return saldo(KAPITAL, tag);
+/** Stammkapital, das an diesem Tag in den Büchern steht; danach fragen Jahresabschluss und Eröffnung */
+export async function stammkapitalBis(tag: string, q: Db | Tx = db): Promise<number> {
+  return saldo(KAPITAL, tag, q);
 }
 
 /** Die Buchung dieses Aufrufs, wenn sie allein das ganze Stammkapital ausmacht; jede andere lässt er stehen */

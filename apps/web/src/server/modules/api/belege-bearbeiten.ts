@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { belegBuchungsvorschau, belegMitVersionAendern, belegMitVersionBuchen, type FreigabeAblehnung, type GleicheNummer } from "../belege/index.ts";
 import { hasScope } from "../mcp/index.ts";
+import { mitWarnungVorDoppeltem } from "./alte-belege.ts";
 import { documentBody } from "./documents.ts";
 import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import type { ApiRoute } from "./routes.ts";
@@ -64,13 +65,20 @@ async function previewDocumentHandler(request: ApiRequest): Promise<ApiResult> {
   const vorschau = await belegBuchungsvorschau(request.params.id!);
   if (!vorschau) return notFound(NICHT_GEFUNDEN);
   const kopf = { version: vorschau.version, duplicates: duplicatesOut(vorschau.gleicheNummer), hospitalityNotice: vorschau.bewirtung };
-  if ("problem" in vorschau) return ok({ ...kopf, problem: vorschau.problem, chartOfAccounts: null, entries: [], hint: null } satisfies Vorschau);
+  if ("problem" in vorschau)
+    return ok({
+      ...kopf,
+      problem: vorschau.problem,
+      chartOfAccounts: null,
+      entries: [],
+      hint: await mitWarnungVorDoppeltem(request.params.id!, null),
+    } satisfies Vorschau);
   return ok({
     ...kopf,
     problem: null,
     chartOfAccounts: vorschau.kontenrahmen,
     entries: vorschau.buchungen.map((b) => ({ date: b.datum, type: b.art === "beleg" ? "document" : "payment", lines: b.zeilen })),
-    hint: vorschau.hinweis,
+    hint: await mitWarnungVorDoppeltem(request.params.id!, vorschau.hinweis),
   } satisfies Vorschau);
 }
 

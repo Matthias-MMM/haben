@@ -151,7 +151,7 @@ Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofo
 | `belege:anlegen` | dazu `POST /belege` |
 | `belege:dateien` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/datei` |
 | `belege:bearbeiten` | Lesen wie `belege:lesen`, dazu `PATCH /belege/{id}` |
-| `belege:buchen` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/buchungsvorschau`, `POST /belege/{id}/buchen` |
+| `belege:buchen` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/buchungsvorschau`, `POST /belege/{id}/buchen`, `POST /belege/{id}/uebernehmen` |
 | `belege:stornieren` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/stornovorschau`, `POST /belege/{id}/stornieren`, `POST /belege/{id}/neu-erfassen` |
 | `anlagen:lesen` | `GET /anlagen`, `GET /anlagen/{id}` |
 | `ist-kosten:lesen` | `GET /ist-kosten` ([gebuchte Ist-Kosten](api-leistungen.md#gebuchte-ist-kosten)) |
@@ -163,7 +163,7 @@ Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofo
 | `bank:zuordnen` | dazu `POST /bankumsaetze/{id}/zuordnen`, `POST /bankumsaetze/{id}/ohne-beleg`, `POST /bankumsaetze/{id}/steuerzahlung`, `POST /bankumsaetze/{id}/stammkapital`, `GET /zuordnungen/rechnungen`, `GET /zuordnungen/rechnungen/{id}`, `POST /zuordnungen/rechnungen/{id}/verrechnen`, `GET /zuordnungen/verrechnungen`, `POST /zuordnungen/verrechnungen/{id}/aufheben`, `POST /zuordnungen/{id}/aufheben`, `GET /belege/{id}/stornovorschau` |
 | `bank:auszug` | `POST /kontoauszuege` |
 | `umsatzsteuer:vermerken` | `GET /voranmeldungen`, `POST /voranmeldungen/abgabe`, `GET /voranmeldungen/dauerfrist`, `POST /voranmeldungen/dauerfrist` |
-| `jahr:abschliessen` | `GET /wirtschaftsjahre`, `POST /wirtschaftsjahre/afa`, `POST /wirtschaftsjahre/steuerangaben`, `POST /wirtschaftsjahre/steuerrueckstellung`, `POST /wirtschaftsjahre/steuerforderung`, `POST /wirtschaftsjahre/steuerrueckstellung/stornieren`, `POST /wirtschaftsjahre/ruecklage`, `POST /wirtschaftsjahre/abschliessen`, `POST /wirtschaftsjahre/steuerrest` |
+| `jahr:abschliessen` | `GET /wirtschaftsjahre`, `POST /wirtschaftsjahre/afa`, `POST /wirtschaftsjahre/steuerangaben`, `POST /wirtschaftsjahre/steuerrueckstellung`, `POST /wirtschaftsjahre/steuerforderung`, `POST /wirtschaftsjahre/steuerrueckstellung/stornieren`, `POST /wirtschaftsjahre/ruecklage`, `POST /wirtschaftsjahre/abschliessen`, `POST /wirtschaftsjahre/steuerrest`, `POST /wirtschaftsjahre/saldenlisten`, `GET /wirtschaftsjahre/eroeffnung`, `POST /wirtschaftsjahre/eroeffnung`, `GET /wirtschaftsjahre/eroeffnung/anlagen`, `POST /wirtschaftsjahre/eroeffnung/anlagen`, `POST /wirtschaftsjahre/eroeffnung/anlagen/{id}/entfernen`, `POST /wirtschaftsjahre/eroeffnung/{id}/stornieren` |
 | `bank:importieren` | `GET /bankquellen`, `POST /bankimporte` |
 | `uebersicht:lesen` | `GET /uebersicht`, `GET /offene-posten` |
 | `webhooks:verwalten` | eigene [Webhooks](webhooks.md) anlegen, lesen, testen und löschen; jedes Ereignis braucht dazu sein Leserecht |

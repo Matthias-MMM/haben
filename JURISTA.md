@@ -108,3 +108,50 @@ Fragen und Fehler zu diesen Zusätzen gehören zu JuristaLabs, nicht in das Proj
 - Für eine einzige Korrektur über die ganze unbezahlte Rechnung verlangt das Original ein Storno. Das gilt auch hier.
 - Bei mehreren Korrekturen bucht der Aufruf jede für sich.
 - Neue Datei: `apps/web/src/server/modules/api/rechnungen-verrechnen.ts`.
+
+## Einzahlung auf das Stammkapital (Image 0.20.0-jurista.8, 31.12.2026)
+
+- `POST /bankumsaetze/{id}/stammkapital` bucht bei GmbH und UG das Stammkapital laut Satzung und die Zahlung als Einzahlung darauf, mit dem Recht `bank:zuordnen`.
+- `foundedOn` nennt den Tag der Gründung, wenn das Geld erst im Jahr danach kam. Das Stammkapital steht dann an diesem Tag in den Büchern.
+- Strenger als das Original: Ein Jahr einer GmbH oder UG lässt sich über `POST /wirtschaftsjahre/abschliessen` erst abschließen, wenn ein Stammkapital in den Büchern steht.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `stammkapital.ts` und `stammkapital.test.ts`.
+
+## Eröffnungsbilanz aus einer Saldenliste (Image 0.20.0-jurista.9, 31.12.2026)
+
+- `POST /wirtschaftsjahre/saldenlisten` legt die Saldenliste einer früheren Buchhaltung samt gelesenen Salden ins Archiv. Gebucht wird nichts.
+- `GET /wirtschaftsjahre/eroeffnung` nennt gebuchte Eröffnungen und zu jeder wartenden Liste die Zeilen, die gebucht würden.
+- `POST /wirtschaftsjahre/eroeffnung` bucht eine Liste, `POST /wirtschaftsjahre/eroeffnung/{id}/stornieren` nimmt die Eröffnung zurück.
+- Alle vier verlangen das Recht `jahr:abschliessen` und gelten nur für GmbH und UG. Gerechnet und gebucht wird mit den Funktionen des Originals für die Eröffnung aus dem DATEV-Stapel.
+- Strenger als das Original: Stehen aus einer solchen Eröffnung Anlagen ohne Kaufdatum und Nutzungsdauer in den Büchern, hindert das den Abschluss über unsere Aufrufe.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `eroeffnung.ts` und `eroeffnung.test.ts`.
+
+## Anlagen aus der Eröffnungsbilanz (Image 0.20.0-jurista.9, 01.01.2027)
+
+- `GET /wirtschaftsjahre/eroeffnung/anlagen` nennt je Anlagekonto einer solchen Eröffnung, welcher Wert noch ohne Angaben ist, und die erfassten Anlagen mit ihrer Abschreibung im ersten Jahr.
+- `POST /wirtschaftsjahre/eroeffnung/anlagen` trägt eine Anlage mit Kaufdatum, Kosten, Nutzungsdauer und Restbuchwert ins Anlagenverzeichnis ein. Gebucht wird nichts.
+- `POST /wirtschaftsjahre/eroeffnung/anlagen/{id}/entfernen` nimmt sie zurück, solange keine Abschreibung gebucht ist.
+- Alle drei verlangen das Recht `jahr:abschliessen`.
+- Die Anlage behält das Konto aus der Eröffnung, auch wenn das Original ihrer Art ein anderes zuordnet.
+- Grund und Boden, unbebaute Grundstücke und Finanzanlagen brauchen keine Angaben und hindern den Abschluss nicht.
+- Eine Eröffnung lässt sich erst stornieren, wenn ihre Anlagen entfernt sind.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `eroeffnung-anlagen.ts` und `eroeffnung-anlagen.test.ts`.
+
+## Eigene Rechnungen aus früheren Büchern (Image 0.20.0-jurista.9, 01.01.2027)
+
+- `POST /rechnungen/extern/{id}/uebernehmen` legt eine Rechnung, die älter ist als eine Eröffnung aus einer Datei, ohne Buchung an. Danach lässt sich ihre Zahlung zuordnen.
+- `GET /rechnungen/extern` nennt dazu den ersten Tag der Bücher als `booksBegin`.
+- Haben legt zu jeder solchen Rechnung einen Beleg im Archiv an, Quelle „Frühere Buchhaltung“. Gerechnet und angelegt wird mit den Funktionen des Originals für den Umzug.
+- Alle zusammen dürfen die Forderungen der Eröffnung nicht übersteigen.
+- Eine Eröffnung lässt sich nicht mehr stornieren, sobald eine solche Rechnung übernommen ist.
+- Grenze: Teilweise bezahlte Rechnungen, Storno und Korrektur gehen auf diesem Weg nicht.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `alte-rechnungen.ts` und `alte-rechnungen.test.ts`.
+
+## Rechnungen von Lieferanten aus früheren Büchern (Image 0.20.0-jurista.9, 01.01.2027)
+
+- `POST /belege/{id}/uebernehmen` schreibt einen offenen Beleg, der älter ist als eine Eröffnung aus einer Datei, ohne Buchung fest. Danach lässt sich seine Zahlung zuordnen. Recht ist `belege:buchen`.
+- Haben legt auch dazu einen Beleg im Archiv an, Quelle „Frühere Buchhaltung“.
+- Alle zusammen dürfen die Verbindlichkeiten der Eröffnung nicht übersteigen, und die Eröffnung lässt sich danach nicht mehr stornieren.
+- `GET /belege/{id}/buchungsvorschau` warnt in `hint`, wenn ein Beleg älter ist als eine solche Eröffnung.
+- Grenze: Teilweise bezahlte Rechnungen, Gutschriften, fremde Währung und § 13b UStG gehen auf diesem Weg nicht.
+- Geändert ist dafür `apps/web/src/server/modules/api/belege-bearbeiten.ts`.
+- Neue Dateien unter `apps/web/src/server/modules/api/`: `alte-belege.ts` und `alte-belege.test.ts`.

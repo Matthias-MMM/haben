@@ -126,7 +126,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "umsatzsteuer:vermerken":
     "API: offene Voranmeldungen mit ihren Werten lesen und die Abgabe in Mein ELSTER vermerken; schreibt sie fest, sendet nichts; dazu eine Dauerfristverlängerung eintragen",
   "jahr:abschliessen":
-    "API: offene Wirtschaftsjahre lesen, ihre AfA, Steuern und gesetzliche Rücklage buchen und sie abschließen; das lässt sich nicht zurücknehmen; dazu nach dem Steuerbescheid auflösen, was von Rückstellung oder Forderung übrig ist",
+    "API: offene Wirtschaftsjahre lesen, ihre AfA, Steuern und gesetzliche Rücklage buchen und sie abschließen; das lässt sich nicht zurücknehmen; dazu nach dem Steuerbescheid auflösen, was von Rückstellung oder Forderung übrig ist, und die Eröffnungsbilanz aus einer früheren Buchhaltung buchen",
   "rechnungen:uebernehmen": "API: wartende Ausgangsrechnungen lesen, übernehmen, auch Storno und Korrektur, und verwerfen; Übernehmen bucht",
   "bank:importieren": "API: Bankumsätze in freigegebene Quellen liefern; liest keine Umsätze und bucht nichts",
   "uebersicht:lesen":

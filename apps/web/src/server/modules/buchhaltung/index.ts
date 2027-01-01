@@ -134,3 +134,5 @@ export {
   iabZuordnungen,
   iabZuordnungZuruecknehmen,
 } from "./iab.ts";
+// Zusatz von JuristaLabs
+export { insertAsset as uebernehmeAnlage } from "./assets.ts";

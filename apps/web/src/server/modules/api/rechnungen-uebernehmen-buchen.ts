@@ -10,6 +10,7 @@ import {
   foreignInvoiceSchema,
   UmsatzgrenzeError,
 } from "../rechnungen/index.ts";
+import { eroeffnetAm, uebernimmAlteRechnung } from "./alte-rechnungen.ts";
 import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { akteur, person } from "./person.ts";
 import { gelesen } from "./rechnungen-uebernehmen.ts";
@@ -134,7 +135,12 @@ async function adoptInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
   };
   try {
     const danach = rechnungUebernommen(actor, { postfach: stand.row.id, art: documentType });
-    const { id } = await adoptForeignInvoiceFile(actor, rechnung, file, kleinunternehmerStand, danach);
+    const beginn = await eroeffnetAm();
+    // Älter als die Bücher: Erlös und Forderung stehen schon in der Eröffnung
+    const alt = beginn !== null && angaben.issueDate < beginn;
+    const { id } = alt
+      ? await uebernimmAlteRechnung(actor, stand.row.id, rechnung, file, danach)
+      : await adoptForeignInvoiceFile(actor, rechnung, file, kleinunternehmerStand, danach);
     return uebernommen(id, true);
   } catch (error) {
     // Wie im Formular keine Ablehnung, sondern eine Frage an den Menschen
@@ -187,6 +193,7 @@ export const INVOICE_BOOKING_ROUTES: ApiRoute[] = [
     summary: "Wartende Rechnung übernehmen",
     description:
       "Legt die wartende Rechnung mit den geprüften Angaben festgeschrieben an und bucht sie, wie das Formular in Haben. Enthält die Datei eine E-Rechnung, müssen die Angaben zu ihr passen. " +
+      "Ist sie älter als booksBegin, legt der Aufruf sie ohne Buchung an, damit sich ihre Zahlung zuordnen lässt. Alle solchen zusammen dürfen die Forderungen der Eröffnung nicht übersteigen. " +
       "Eine Wiederholung bucht nicht noch einmal.",
     requestBody: "InvoiceAdoption",
     responses: { 200: { schema: "AdoptedInvoice", description: "Übernommen, schon früher übernommen oder eine Frage zur Umsatzgrenze, siehe status" } },

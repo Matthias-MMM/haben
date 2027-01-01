@@ -283,7 +283,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     label: "Wirtschaftsjahre abschließen",
     kurz: "Jahresabschluss",
     zeilenLabel: "Wirtschaftsjahr: Abschließen",
-    hint: "Bucht AfA, Steuern und die Rücklage einer UG für ein abgelaufenes Jahr und schließt es ab. Danach nimmt das Jahr keine Buchung mehr an.",
+    hint: "Bucht AfA, Steuern und die Rücklage einer UG für ein abgelaufenes Jahr und schließt es ab. Danach nimmt das Jahr keine Buchung mehr an. Bucht auch die Eröffnungsbilanz aus einer früheren Buchhaltung.",
   },
   {
     scope: "rechnungen:uebernehmen",

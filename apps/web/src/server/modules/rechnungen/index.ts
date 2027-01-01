@@ -332,3 +332,6 @@ export { foreignDeliveryCheck, type ForeignDeliveryKind } from "./fremdrechnung-
 export { nummernformateUebernehmen, standardanhaengeUebernehmen } from "./uebernahme.ts";
 
 export { legacyAdvanceOpening } from "./advance-transition-opening.ts";
+// Zusatz von JuristaLabs: Rechnungen von vor dem Beginn der Bücher
+export { eRechnungZurUebernahme as pruefeERechnung, rechnungsAngaben as pruefeRechnungsangaben } from "./fremdrechnung.ts";
+export { postForeignInvoice as uebernimmFremdrechnung } from "./rechnung-uebernehmen.ts";

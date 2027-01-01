@@ -183,3 +183,4 @@ export { belegVersion, type FreigabeAblehnung } from "./beleg-version.ts";
 // Zusatz von JuristaLabs
 export { pdfEnthaeltText } from "./pdf-enthaelt-text.ts";
 export { listOutgoing as wartendeAusgangsrechnungen, type OutgoingRow as WartendeZeile } from "./inbox-ausgang.ts";
+export { lockOpen as sperreOffenenBeleg } from "./beleg-speichern.ts";

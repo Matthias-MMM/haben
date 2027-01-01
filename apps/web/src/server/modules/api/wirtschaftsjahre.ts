@@ -18,6 +18,7 @@ import {
   saveKapgAngaben,
 } from "../koerperschaft/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
+import { anlagenProblem } from "./eroeffnung.ts";
 import { fail, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { akteur, person } from "./person.ts";
 import type { ApiRoute } from "./routes.ts";
@@ -307,7 +308,7 @@ async function kapitalProblem(year: number, bis: string, rechtsform: string): Pr
     `Für ${year} steht kein Stammkapital in den Büchern. Buchen Sie seine Einzahlung als „Einzahlung auf das Stammkapital“. ` +
     "Ist sie schon anders gebucht, heben Sie diese Zuordnung vorher auf. " +
     "Kam das Geld erst im Jahr danach, geben Sie dabei den Tag der Gründung an. " +
-    "Gab es die Firma schon vor dem Beginn dieser Bücher, fehlt die Eröffnungsbilanz; wenden Sie sich dann bitte an den Support."
+    "Gab es die Firma schon vor dem Beginn dieser Bücher, fehlt die Eröffnungsbilanz. Sie entsteht aus der Saldenliste des früheren Programms."
   );
 }
 
@@ -339,6 +340,8 @@ async function beschreibe(year: number, today: string): Promise<Jahr> {
   const ohneKapital = await kapitalProblem(year, bis, stand.rechtsform);
   // Als Punkt der Bücher: Damit warten Steuern, Rücklage und Abschluss von selbst
   if (ohneKapital) issues.push({ blocking: true, about: "books", text: ohneKapital });
+  const ohneAngaben = await anlagenProblem(bis);
+  if (ohneAngaben) issues.push({ blocking: true, about: "books", text: ohneAngaben });
   const zeilen = steuern ? await steuerZeilen(year, bis) : [];
   const ueberholt = steuern !== null && steuernUeberholt(steuern, company.kontenrahmen, zeilen);
   // Auch fehlende AfA wartet auf den Storno, siehe afaProblem

@@ -14,6 +14,7 @@ import { ASSET_ROUTES } from "./anlagen.ts";
 import { IST_KOSTEN_ROUTE } from "./ist-kosten.ts";
 import { DOCUMENT_EDIT_ROUTES } from "./belege-bearbeiten.ts";
 import { DOCUMENT_CANCELLATION_ROUTES } from "./belege-stornieren.ts";
+import { OLD_BILL_ROUTES } from "./alte-belege.ts";
 import { DOCUMENT_FILE_ROUTES } from "./belege-datei.ts";
 import { UPLOAD_LIMIT, type Handler } from "./http.ts";
 import { createDocumentHandler, getDocumentHandler, listDocumentsHandler } from "./documents.ts";
@@ -41,6 +42,8 @@ import { VAT_EXTENSION_ROUTES } from "./dauerfrist.ts";
 import { VAT_RETURN_ROUTES } from "./voranmeldungen.ts";
 import { TAX_REST_ROUTES } from "./steuerrest.ts";
 import { FISCAL_YEAR_ROUTES } from "./wirtschaftsjahre.ts";
+import { OPENING_ROUTES } from "./eroeffnung.ts";
+import { OPENING_ASSET_ROUTES } from "./eroeffnung-anlagen.ts";
 import { DOCUMENT_MEDIA_TYPES, documentQuerySchema } from "./belege-schemas.ts";
 import { contactQuerySchema } from "./contacts-schemas.ts";
 import { invoiceQuerySchema } from "./schemas.ts";
@@ -346,6 +349,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...DOCUMENT_FILE_ROUTES,
   ...DOCUMENT_EDIT_ROUTES,
   ...DOCUMENT_CANCELLATION_ROUTES,
+  ...OLD_BILL_ROUTES,
   ...ASSET_ROUTES,
   IST_KOSTEN_ROUTE,
   {
@@ -408,5 +412,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...VAT_EXTENSION_ROUTES,
   ...FISCAL_YEAR_ROUTES,
   ...TAX_REST_ROUTES,
+  ...OPENING_ROUTES,
+  ...OPENING_ASSET_ROUTES,
   ...WEBHOOK_ROUTES,
 ];
